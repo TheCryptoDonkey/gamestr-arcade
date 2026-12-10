@@ -15,7 +15,9 @@ describe('cabinet game installation', () => {
   let cabinet: CabinetGames
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'gamestr-install-test-'))
+    // realpath: on macOS tmpdir() is under /var, a symlink to /private/var, and
+    // the launcher test compares the shell's $PWD with a resolved path.
+    root = await realpath(await mkdtemp(join(tmpdir(), 'gamestr-install-test-')))
     bundled = join(root, 'packages', 'pallasite')
     library = join(root, 'installed')
     cabinet = new CabinetGames(join(root, 'packages'), library)
