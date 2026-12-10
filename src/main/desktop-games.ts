@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { DesktopGameId, Game } from '../shared/types'
 
-const RELEASE = 'https://github.com/TheCryptoDonkey/pallasite-releases/releases/download/v0.1.4'
+const RELEASE = 'https://dl.forgesworn.dev/pallasite/v0.1.4'
 const ASSETS = {
   linux: {
     name: 'Pallasite-linux-x86_64.AppImage',
