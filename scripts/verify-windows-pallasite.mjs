@@ -12,6 +12,12 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 const executable = resolve(process.argv[2])
 const root = resolve(process.argv[3])
 const player = join(process.env.LOCALAPPDATA, 'Programs', 'Pallasite', 'Pallasite.exe')
+// The runner draws the games with SwiftShader (software WebGL) on four vCPUs.
+// While a game is busy, the arcade and the game can drop to two or three frames
+// a second, and a step that usually takes seconds has taken over 100 s before
+// finishing normally. Playwright's 30 s default failed those runs although
+// nothing was stuck, so every wait in this check gets this much longer default.
+const SLOW_RENDER_TIMEOUT = 150_000
 
 function powershell(code, extraEnv = {}) {
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', code], {
@@ -185,6 +191,7 @@ async function openArcade(name) {
     })
     active.app = app
     active.name = name
+    app.context().setDefaultTimeout(SLOW_RENDER_TIMEOUT)
     const page = await app.firstWindow()
     page.once('crash', () => console.error(`Gamestr ${name} shell renderer crashed`))
     page.on('pageerror', error => console.error(`Gamestr ${name} shell renderer`, error.message))
@@ -206,7 +213,7 @@ async function openArcade(name) {
 async function waitForCabinet(page) {
   // The runner can suppress compositor frames while the game view closes or
   // the shell reloads. Wait for the new catalogue DOM before using its controls.
-  await page.locator('.tile-active').waitFor({ state: 'attached', timeout: 90_000 })
+  await page.locator('.tile-active').waitFor({ state: 'attached', timeout: SLOW_RENDER_TIMEOUT })
 }
 
 async function click(locator) {
@@ -287,7 +294,7 @@ async function checkOffline() {
     assert.equal(neon.localRoot, neonSite)
     const neonGame = await openOfflineGame(app, page, 'Neon Sentinel', neonSite)
     step('Neon Sentinel opened')
-    await waitVisible(neonGame.locator('body[data-neon-phase="title"]'), 45_000)
+    await waitVisible(neonGame.locator('body[data-neon-phase="title"]'))
     step('Neon Sentinel title shown')
     await neonGame.keyboard.press('Enter')
     const laterReward = neonGame.locator('#v4v-later:visible')

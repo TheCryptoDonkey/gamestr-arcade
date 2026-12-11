@@ -145,6 +145,15 @@ jobs:
       - name: Play the bundled games and launch Pallasite Desktop
         run: node scripts/verify-windows-pallasite.mjs "$env:GAMESTR_TEST_LAUNCHER" release
 
+      - name: Keep the timeout diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-timeout-diagnostics-${{ github.sha }}
+          path: release/offline-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Create a setup executable for the stale-link regression
         shell: powershell
         run: |
