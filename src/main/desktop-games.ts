@@ -8,17 +8,17 @@ import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { DesktopGameId, Game } from '../shared/types'
 
-const RELEASE = 'https://dl.forgesworn.dev/pallasite/v0.1.4'
+const RELEASE = 'https://dl.forgesworn.dev/pallasite/v0.1.5'
 const ASSETS = {
   linux: {
     name: 'Pallasite-linux-x86_64.AppImage',
-    size: 408079273,
-    sha256: '57adf116a15f7539a4f5c9c42b47512d332a3080179f19efe0e67d9b5b113fc6',
+    size: 407886760,
+    sha256: '90156802556bb726a3a09bded99f38f0790d788461c5e78266c5e82132448bff',
   },
   win32: {
     name: 'Pallasite-win-x64.exe',
-    size: 379301043,
-    sha256: '3ca7b02b1a7da07e7708cabf098e7558c1332094b49ad6de09bc54287f4359b2',
+    size: 385089812,
+    sha256: 'a258e93cd2dd81b4ded680516a02b7e90a9d6873d4756a7f8e6b04619bf4e610',
   },
 }
 
