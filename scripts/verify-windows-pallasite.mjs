@@ -203,7 +203,7 @@ async function checkDesktop() {
     assert.equal(installed.exec.toLowerCase(), player.toLowerCase())
     assert((await lstat(player)).isFile())
     const gameVersion = powershell('(Get-Item -LiteralPath $env:GAMESTR_TEST_PLAYER).VersionInfo.ProductVersion')
-    assert.match(gameVersion, /^0\.1\.4(?:\.|$)/)
+    assert.match(gameVersion, /^0\.1\.5(?:\.|$)/)
     console.log(JSON.stringify({ installedPallasiteDesktop: player, gameVersion }))
     assert.equal(playerWindow(), undefined, 'Pallasite should launch separately after setup.')
     await selectGame(page, 'Pallasite')
