@@ -14,10 +14,12 @@ const root = resolve(process.argv[3])
 const player = join(process.env.LOCALAPPDATA, 'Programs', 'Pallasite', 'Pallasite.exe')
 // The runner draws the games with SwiftShader (software WebGL) on four vCPUs.
 // While a game is busy, the arcade and the game can drop to two or three frames
-// a second, and a step that usually takes seconds has taken over 100 s before
-// finishing normally. Playwright's 30 s default failed those runs although
-// nothing was stuck, so every wait in this check gets this much longer default.
-const SLOW_RENDER_TIMEOUT = 150_000
+// a second. Waits that usually take seconds have run past 30 s, and stretches
+// of this check past two minutes, before finishing normally. Playwright's 30 s
+// default failed those runs although nothing was stuck, so every wait here gets
+// this longer default, and any wait over 20 s is logged to show the margin.
+const SLOW_RENDER_TIMEOUT = 240_000
+const SLOW_WAIT_LOG_MS = 20_000
 
 function powershell(code, extraEnv = {}) {
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', code], {
@@ -156,8 +158,11 @@ async function diagnose(app, locator) {
 }
 
 async function waitVisible(locator, timeout) {
+  const began = Date.now()
   try {
     await locator.waitFor(timeout === undefined ? undefined : { timeout })
+    const waited = Date.now() - began
+    if (waited > SLOW_WAIT_LOG_MS) console.log('SLOW WAIT', JSON.stringify({ locator: String(locator), waitedMs: waited }))
   } catch (error) {
     if (error?.name !== 'TimeoutError' || !active.app) throw error
     await diagnose(active.app, locator).catch(failure => console.error('Diagnosis failed', failure))
