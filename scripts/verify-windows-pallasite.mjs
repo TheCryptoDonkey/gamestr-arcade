@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright'
@@ -31,6 +31,137 @@ async function until(check, message, timeout = 45_000) {
 
 assert((await lstat(executable)).isFile())
 
+// Timeout diagnostics. When a wait for the arcade or a game times out, record
+// what the app looked like before it closes, then keep waiting a while longer
+// to tell a slow step from a stuck one. Everything lands in
+// <root>/offline-diagnostics for the workflow to keep.
+const startedAt = Date.now()
+const diagnosticsDir = join(root, 'offline-diagnostics')
+const active = { app: null, name: null }
+let diagnosisCount = 0
+
+function step(message) {
+  console.log(`[+${((Date.now() - startedAt) / 1000).toFixed(1)}s] ${message}`)
+}
+
+function withTimeout(promise, ms, label) {
+  let timer
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise(resolve => { timer = setTimeout(() => resolve({ timedOut: label }), ms) }),
+  ])
+}
+
+function probePage() {
+  return new Promise(resolve => {
+    let frames = 0
+    let ticks = 0
+    const until = performance.now() + 2000
+    const frame = () => { frames++; if (performance.now() < until) requestAnimationFrame(frame) }
+    requestAnimationFrame(frame)
+    const timer = setInterval(() => { ticks++ }, 100)
+    setTimeout(() => {
+      clearInterval(timer)
+      const visibleDialogs = [...document.querySelectorAll('[role="dialog"], dialog[open]')]
+        .filter(element => element.checkVisibility?.() ?? true)
+        .map(element => element.getAttribute('aria-label') ?? element.id ?? element.className)
+      resolve({
+        frames, ticks,
+        visibility: document.visibilityState,
+        focus: document.hasFocus(),
+        phase: document.body?.dataset.phase ?? null,
+        neonPhase: document.body?.dataset.neonPhase ?? null,
+        dialogs: visibleDialogs.slice(0, 6),
+        activeElement: document.activeElement ? `${document.activeElement.tagName}#${document.activeElement.id}.${document.activeElement.className}`.slice(0, 120) : null,
+      })
+    }, 2100)
+  })
+}
+
+async function diagnose(app, locator) {
+  const tag = `${active.name ?? 'app'}-${++diagnosisCount}`
+  await mkdir(diagnosticsDir, { recursive: true })
+  const report = { tag, atSeconds: (Date.now() - startedAt) / 1000, locator: String(locator) }
+  report.target = await withTimeout(locator.evaluateAll(elements => elements.map(element => {
+    const box = element.getBoundingClientRect()
+    const style = getComputedStyle(element)
+    return {
+      box: [box.x, box.y, box.width, box.height].map(Math.round),
+      display: style.display, visibility: style.visibility, opacity: style.opacity,
+      hidden: element.hidden, inert: Boolean(element.closest('[inert]')),
+      ariaHidden: Boolean(element.closest('[aria-hidden="true"]')),
+    }
+  })), 5000, 'target').catch(error => ({ error: error.message }))
+  report.main = await withTimeout(app.evaluate(({ BrowserWindow, webContents }) => ({
+    windows: BrowserWindow.getAllWindows().map(window => ({
+      id: window.id, title: window.getTitle(), visible: window.isVisible(), minimized: window.isMinimized(),
+      focused: window.isFocused(), bounds: window.getBounds(), children: window.contentView.children.length,
+    })),
+    contents: webContents.getAllWebContents().map(contents => ({
+      id: contents.id, type: contents.getType(), url: contents.getURL().slice(0, 100), focused: contents.isFocused(),
+      throttling: contents.getBackgroundThrottling(), crashed: contents.isCrashed(), loading: contents.isLoading(),
+    })),
+  })), 5000, 'main').catch(error => ({ error: error.message }))
+  report.pages = []
+  for (const page of app.windows()) {
+    report.pages.push({
+      url: page.url().slice(0, 100),
+      probe: await withTimeout(page.evaluate(probePage), 8000, 'probe').catch(error => ({ error: error.message })),
+    })
+  }
+  const captures = await withTimeout(app.evaluate(async ({ webContents }) => {
+    const shots = []
+    for (const contents of webContents.getAllWebContents()) {
+      try {
+        const image = await contents.capturePage()
+        shots.push({ id: contents.id, png: image.isEmpty() ? null : image.toPNG().toString('base64') })
+      } catch (error) {
+        shots.push({ id: contents.id, error: String(error) })
+      }
+    }
+    return shots
+  }), 15000, 'capture').catch(error => ({ error: error.message }))
+  if (Array.isArray(captures)) {
+    report.captures = []
+    for (const shot of captures) {
+      if (shot.png) await writeFile(join(diagnosticsDir, `${tag}-contents-${shot.id}.png`), Buffer.from(shot.png, 'base64'))
+      report.captures.push({ id: shot.id, saved: Boolean(shot.png), error: shot.error })
+    }
+  } else {
+    report.captures = captures
+  }
+  try {
+    report.desktop = JSON.parse(powershell(`
+      Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+      $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+      $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+      $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+      $bitmap.Save($env:GAMESTR_DIAG_PNG)
+      $windows = @(Get-Process | Where-Object { $_.MainWindowHandle.ToInt64() -ne 0 } |
+        ForEach-Object { @{ name = $_.ProcessName; title = $_.MainWindowTitle } })
+      @{ screen = "$($bounds.Width)x$($bounds.Height)"; windows = $windows } | ConvertTo-Json -Compress -Depth 3
+    `, { GAMESTR_DIAG_PNG: join(diagnosticsDir, `${tag}-desktop.png`) }))
+  } catch (error) {
+    report.desktop = { error: error.message }
+  }
+  await writeFile(join(diagnosticsDir, `${tag}.json`), JSON.stringify(report, null, 2))
+  console.log('TIMEOUT DIAGNOSIS', JSON.stringify(report))
+}
+
+async function waitVisible(locator, timeout) {
+  try {
+    await locator.waitFor(timeout === undefined ? undefined : { timeout })
+  } catch (error) {
+    if (error?.name !== 'TimeoutError' || !active.app) throw error
+    await diagnose(active.app, locator).catch(failure => console.error('Diagnosis failed', failure))
+    const resumed = Date.now()
+    const late = await locator.waitFor({ timeout: 60_000 }).then(() => true, () => false)
+    console.log('TIMEOUT FOLLOW-UP', JSON.stringify({ locator: String(locator), arrivedLater: late, waitedMs: Date.now() - resumed }))
+    throw error
+  }
+}
+
 async function openArcade(name) {
   const profile = join(root, `pallasite ${name} profile`)
   const env = { ...process.env, ARCADE_KIOSK: '0' }
@@ -52,6 +183,8 @@ async function openArcade(name) {
     await app.context().addInitScript(() => {
       if (location.hostname === '127.0.0.1') localStorage.setItem('pallasite:quality', 'low')
     })
+    active.app = app
+    active.name = name
     const page = await app.firstWindow()
     page.once('crash', () => console.error(`Gamestr ${name} shell renderer crashed`))
     page.on('pageerror', error => console.error(`Gamestr ${name} shell renderer`, error.message))
@@ -64,6 +197,7 @@ async function openArcade(name) {
     assert.equal(details.executable.toLowerCase(), executable.toLowerCase())
     return { app, page, profile }
   } catch (error) {
+    active.app = null
     await app.close()
     throw error
   }
@@ -76,7 +210,7 @@ async function waitForCabinet(page) {
 }
 
 async function click(locator) {
-  await locator.waitFor()
+  await waitVisible(locator)
   await locator.evaluate(button => button.click())
 }
 
@@ -129,6 +263,7 @@ async function returnFromOfflineGame(page, game) {
 async function checkOffline() {
   const { app, page, profile } = await openArcade('offline')
   try {
+    step('Offline check started')
     const installed = await installFromSettings(page, 'Install Pallasite for offline play')
     assert.equal(installed?.cabinetInstall, 'installed')
     assert.equal(installed.network, 'offline')
@@ -137,28 +272,34 @@ async function checkOffline() {
     assert.equal(installed.localRoot, site)
     console.log('The installed Gamestr app copied the bundled Pallasite files from Games Settings.')
     const game = await openOfflineGame(app, page, 'Pallasite', site)
-    await game.getByText('PALLASITE · STATION 1', { exact: true }).waitFor()
+    await waitVisible(game.getByText('PALLASITE · STATION 1', { exact: true }))
+    step('Pallasite lobby shown')
     await playPallasiteBooth(game, click)
     console.log('Pallasite started an offline guest run from the Station 1 lobby.')
     await returnFromOfflineGame(page, game)
+    step('Back from Pallasite')
 
     const neon = await installFromSettings(page, 'Install Neon Sentinel for offline play', 'neon-sentinel')
+    step('Neon Sentinel installed')
     assert.equal(neon?.cabinetInstall, 'installed')
     assert.equal(neon.network, 'offline')
     const neonSite = join(profile, 'cabinet-games', 'neon-sentinel', 'site')
     assert.equal(neon.localRoot, neonSite)
     const neonGame = await openOfflineGame(app, page, 'Neon Sentinel', neonSite)
-    await neonGame.locator('body[data-neon-phase="title"]').waitFor({ timeout: 45_000 })
+    step('Neon Sentinel opened')
+    await waitVisible(neonGame.locator('body[data-neon-phase="title"]'), 45_000)
+    step('Neon Sentinel title shown')
     await neonGame.keyboard.press('Enter')
     const laterReward = neonGame.locator('#v4v-later:visible')
     const playing = neonGame.locator('body[data-neon-phase="playing"]')
-    await laterReward.or(playing).first().waitFor()
+    await waitVisible(laterReward.or(playing).first())
     if (await laterReward.isVisible()) await click(laterReward)
-    await playing.waitFor()
+    await waitVisible(playing)
     await returnFromOfflineGame(page, neonGame)
     console.log('Neon Sentinel started an offline run and returned to the menu.')
 
     const fren = await installFromSettings(page, 'Install Hang On, Fren for offline play', 'hang-on-fren')
+    step('Hang On, Fren installed')
     assert.equal(fren?.cabinetInstall, 'installed')
     assert.equal(fren.network, 'offline')
     const frenSite = join(profile, 'cabinet-games', 'hang-on-fren', 'site')
@@ -168,6 +309,7 @@ async function checkOffline() {
     await returnFromOfflineGame(page, frenGame)
     console.log('Hang On, Fren started an offline ride and returned to the menu.')
   } finally {
+    active.app = null
     await app.close()
   }
   const restarted = await openArcade('offline')
@@ -178,6 +320,7 @@ async function checkOffline() {
     assert.equal(games.find(game => game.id === 'hang-on-fren')?.cabinetInstall, 'installed')
     console.log('The offline games stayed installed after restart.')
   } finally {
+    active.app = null
     await restarted.app.close()
   }
 }
@@ -225,6 +368,7 @@ async function checkDesktop() {
   } finally {
     const remaining = playerWindow()
     if (remaining) process.kill(remaining.id)
+    active.app = null
     await app.close()
   }
 }
