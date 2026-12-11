@@ -84,7 +84,7 @@ gamestr-arcade/
 - [ ] **Step 1: Scaffold via electron-vite**
 
 ```bash
-cd /Users/darren/WebstormProjects
+cd ~/WebstormProjects
 npm create @quick-start/electron@latest gamestr-arcade -- --template vanilla-ts
 cd gamestr-arcade
 npm install
