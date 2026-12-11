@@ -145,6 +145,20 @@ jobs:
       - name: Play the bundled games and launch Pallasite Desktop
         run: node scripts/verify-windows-pallasite.mjs "$env:GAMESTR_TEST_LAUNCHER" release
 
+      # Diagnostic for the Pallasite setup exit 3221225477 (0xC0000005). Records
+      # the Windows build, CPU, Defender state and application crash events so a
+      # failing run can be compared with a passing one.
+      - name: Record runner details for setup crashes
+        if: always()
+        continue-on-error: true
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $current = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          "Windows: $($os.Caption) $($os.Version) UBR $($current.UBR)"
+          "CPU: $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)"
+          Get-MpComputerStatus | Select-Object AMProductVersion, AMEngineVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, RealTimeProtectionEnabled | Format-List
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001; StartTime = (Get-Date).AddMinutes(-30) } -ErrorAction SilentlyContinue | Select-Object -First 10 TimeCreated, Message | Format-List
+
       - name: Create a setup executable for the stale-link regression
         shell: powershell
         run: |
