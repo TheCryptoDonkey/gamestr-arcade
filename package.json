@@ -66,14 +66,14 @@
     "@types/node": "^24.19.5",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "electron": "^45.7.0",
+    "electron": "^45.8.1",
     "electron-builder": "^26.18.1",
     "electron-vite": "^6.0.0",
     "happy-dom": "^21.0.4",
     "jsqr": "^1.4.0",
     "pngjs": "^7.0.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "overrides": {
