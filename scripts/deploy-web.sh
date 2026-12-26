@@ -19,8 +19,8 @@ REVISION="$(git rev-parse --short=12 HEAD)"
 RELEASE="$ROOT/releases/$REVISION"
 
 npm run build:web
-# The web cabinet is a test page, so it goes out only when asked for.
-if [[ "$EDITION" == "gamestr" && "${GAMESTR_WEB_CABINET:-0}" == "1" ]]; then
+# Each release replaces the last, so leaving the web cabinet out would take it offline.
+if [[ "$EDITION" == "gamestr" ]]; then
   npm run build:web:cabinet
 fi
 npm run validate:web

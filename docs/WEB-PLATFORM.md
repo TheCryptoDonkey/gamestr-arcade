@@ -150,7 +150,7 @@ npm run build:web:cabinet   # after npm run build:web
 
 The hosted phone relay accepts game screens only from the owner's own sites, so a
 phone cannot pair with a copy running on your own machine. `scripts/deploy-web.sh`
-includes the cabinet only when `GAMESTR_WEB_CABINET=1` is set.
+publishes the cabinet with the main site, and leaves it out of the 600 edition.
 
 ### 600 Billion edition
 
