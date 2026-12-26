@@ -52,6 +52,15 @@ function hasSystemdRun(): boolean {
   return _hasSystemdRun
 }
 
+/**
+ * Stop the game's unit and wait until it has gone. The user manager owns the
+ * unit, so a game outlives an arcade that quits, crashes or is restarted.
+ */
+export function stopGameUnit(): void {
+  if (!hasSystemdRun()) return
+  try { spawnSync(SYSTEMCTL, ['--user', 'stop', GAME_UNIT], { stdio: 'ignore', env: systemdEnv() }) } catch { /* ignore */ }
+}
+
 /** Start a native game. `phone` gives it a standard input for phone frames. */
 export function spawnNative(
   exec: string, args: string[] = [], launchEnv: Record<string, string> = {}, phone = false,
@@ -80,7 +89,7 @@ export function spawnNative(
   let child: ReturnType<typeof nodeSpawn>
   if (useUnit) {
     // Clear any leftover unit from a prior game before reusing the name.
-    try { spawnSync(SYSTEMCTL, ['--user', 'stop', GAME_UNIT], { stdio: 'ignore', env }) } catch { /* ignore */ }
+    stopGameUnit()
     try { spawnSync(SYSTEMCTL, ['--user', 'reset-failed', GAME_UNIT], { stdio: 'ignore', env }) } catch { /* ignore */ }
     // --wait keeps systemd-run (our tracked child) alive until the game exits,
     // so onExit fires at the right time; --collect garbage-collects the unit.
@@ -88,6 +97,9 @@ export function spawnNative(
       SYSTEMD_RUN,
       [
         '--user', '--wait', '--collect', '--quiet', ...(phone ? ['--pipe'] : []),
+        // A game that ignores the stop is killed well inside the 10 s the arcade's
+        // own service has to close. The usual default is 90 s.
+        '--property=TimeoutStopSec=5',
         '--setenv=APPIMAGE_EXTRACT_AND_RUN=1',
         ...Object.entries(extraEnv).map(([key, value]) => `--setenv=${key}=${value}`),
         '--unit', GAME_UNIT, '--', exec, ...args,
@@ -117,9 +129,7 @@ export function spawnNative(
     kill() {
       // Stopping the unit is authoritative (it tears down the game's whole
       // cgroup); also signal systemd-run/the child so it unwinds promptly.
-      if (useUnit) {
-        try { spawnSync(SYSTEMCTL, ['--user', 'stop', GAME_UNIT], { stdio: 'ignore', env: systemdEnv() }) } catch { /* ignore */ }
-      }
+      if (useUnit) stopGameUnit()
       child.kill('SIGTERM')
       killTimer = setTimeout(() => {
         child.kill('SIGKILL')

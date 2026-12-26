@@ -497,6 +497,29 @@ describe('Launcher - forceBack()', () => {
 // launch must NOT be relaunchable on the next button press - otherwise a held A
 // loops launcher↔crash and strands the operator at a flickering white screen.
 
+describe('Launcher - quit()', () => {
+  it('stops a native game and clears its session without touching the window', async () => {
+    const { deps, state } = makeFakeDeps()
+    const launcher = new Launcher(deps)
+    launcher.launch(makeNativeGame({ sessionData: { env: 'TESTGAME_DATA_DIR' } }))
+    await Promise.resolve()
+    launcher.quit()
+    expect(state.killCount).toBe(1)
+    state.simulateExit(null)
+    expect(state.sessionsDisposed).toBe(1)
+    expect(state).toMatchObject({ shown: false, returned: false, errors: [] })
+  })
+
+  it('does nothing on the grid or during a web game', () => {
+    const { deps, state } = makeFakeDeps()
+    const launcher = new Launcher(deps)
+    launcher.quit()
+    launcher.launch(makeWebGame())
+    launcher.quit()
+    expect(state).toMatchObject({ killCount: 0, webClosed: false, shown: false, returned: false })
+  })
+})
+
 describe('Launcher - native crash cooldown', () => {
   it('a fast abnormal exit is reported as a crash, not a normal return', async () => {
     const { deps, state } = makeFakeDeps()

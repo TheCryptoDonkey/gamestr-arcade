@@ -24,7 +24,7 @@ import proofOfPlayManifest from '../../resources/btc-proof-of-play.game.json'
 import { buildGamesList, buildLinkedGame, isPathAllowed, mediaUrlToPath, playerVisibleGames, MEDIA_SCHEME } from './games'
 import { withBoothMode } from './booth-mode'
 import { ensureExecutable } from './executable'
-import { spawnNative } from './native-spawn'
+import { spawnNative, stopGameUnit } from './native-spawn'
 import { PhonePipe } from './phone-pipe'
 import { SessionDataStore } from './session-data'
 import { fetchGamestrCatalogue } from './gamestr-catalogue'
@@ -562,6 +562,7 @@ function unregisterForceBack(): void {
 
 // Lazy-initialised singleton launcher; created after app is ready.
 let launcher: Launcher
+let sessionData: SessionDataStore | undefined
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -1012,10 +1013,14 @@ app.whenReady().then(async () => {
     for (const input of mouseInputEvents(action, { width, height })) event.sender.sendInputEvent(input)
   })
 
+  // After a crash the last game may still be running. Stop it before its data
+  // folder is swept, and before the grid offers another launch.
+  stopGameUnit()
+
   createWindow()
 
   // Initialise the launcher after the window exists.
-  const sessionData = new SessionDataStore(join(app.getPath('userData'), 'session-data'))
+  sessionData = new SessionDataStore(join(app.getPath('userData'), 'session-data'))
   sessionData.sweep()
   launcher = new Launcher(buildLaunchDeps(sessionData))
 
@@ -1042,6 +1047,11 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => app.quit())
 
 app.on('will-quit', () => {
+  launcher?.quit()
+  // A service restart can end systemd-run first, so the launcher may no longer
+  // know about a game that is still running.
+  stopGameUnit()
+  sessionData?.sweep()
   conferencePlayer.end()
   destroyWebSession()
   globalShortcut.unregisterAll()

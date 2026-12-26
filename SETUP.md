@@ -411,6 +411,10 @@ machine; the tracked default is historical configuration.
 
 The service uses `Restart=always` with `RestartSec=2` - a one-off crash returns to the game grid within 2 seconds - **capped** by a `StartLimitBurst=4` / `StartLimitIntervalSec=120` guard so a persistently-failing launch can't crash-loop forever (it trips to `failed` after 4 starts in 2 min instead of hammering the machine).
 
+Quitting or restarting the arcade, including through `deploy.sh`, also ends a
+running native game. After a crash, the game is ended when the arcade next
+starts. A native game has 5 seconds to close before it is killed.
+
 ### Ubuntu 24.04+ Chromium sandbox
 
 Ubuntu restricts unprivileged user namespaces by default. The Debian package
