@@ -91,6 +91,8 @@ export class Launcher {
   private nativeChild: SpawnHandle | null = null
   /** Set when WE kill the child (forceBack) so its exit isn't mistaken for a crash. */
   private intentionalExit = false
+  /** Set once the arcade is closing: its window may already be gone. */
+  private quitting = false
   /** Game id that crashed on launch, and the time (ms) until it may relaunch. */
   private crashedGameId: string | null = null
   private crashCooldownUntil = 0
@@ -204,6 +206,12 @@ export class Launcher {
     }
   }
 
+  /** The arcade is closing: stop a native game and leave the window alone. */
+  quit(): void {
+    this.quitting = true
+    this.nativeChild?.kill()
+  }
+
   // ── Private ──────────────────────────────────────────────────────────────────
 
   private launchNative(game: Game, exec: string): void {
@@ -238,6 +246,10 @@ export class Launcher {
 
         child.onExit((code) => {
           this.nativeChild = null
+          if (this.quitting) {
+            session?.dispose()
+            return
+          }
           this.deps.showShell()
           session?.dispose()
           // An abnormal exit (signal → null, or non-zero) very soon after launch,
