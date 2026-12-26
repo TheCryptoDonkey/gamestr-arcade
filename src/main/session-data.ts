@@ -1,13 +1,7 @@
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { SESSION_DATA_ENV } from '../shared/game-manifest'
 import type { GameSessionData } from '../shared/types'
-
-/**
- * Environment names a manifest may ask the cabinet to fill in. The manifest
- * picks the name and the cabinet picks the value, so the pattern keeps loader,
- * PATH and HOME variables out of reach.
- */
-export const SESSION_DATA_ENV = /^[A-Z][A-Z0-9_]{0,55}_DATA_DIR$/
 
 /** Optional folder beside game.json, copied into every new session. */
 export const SESSION_DATA_SEED = 'session-data'
