@@ -13,7 +13,8 @@
  * logic path only; actual execution is unverified on macOS.
  */
 
-import type { Game } from '../shared/types'
+import { takesPhonePipe, type Game, type GameSessionData } from '../shared/types'
+import type { SessionData } from './session-data'
 
 // ── Deps interface ────────────────────────────────────────────────────────────
 
@@ -37,9 +38,11 @@ export interface SpawnHandle {
  * In tests, pass a `FakeDeps` object that records what was called.
  */
 export interface LaunchDeps {
-  /** Spawn a native game with its launch arguments and cabinet environment. */
-  spawn(exec: string, args?: string[], env?: Record<string, string>): SpawnHandle
-  /** Ensure the file at `path` is executable (chmod 755). */
+  /** Spawn a native game with its launch arguments and cabinet environment. `phone` sends it phone input. */
+  spawn(exec: string, args?: string[], env?: Record<string, string>, phone?: boolean): SpawnHandle
+  /** Create a new data folder for one session of a native game. */
+  openSessionData(data: GameSessionData): SessionData
+  /** Ensure the file at `path` is executable, changing its mode only if needed. */
   chmodExec(path: string): Promise<void>
   /** Hide the shell window (native game taking over the display). */
   hideShell(): void
@@ -88,6 +91,8 @@ export class Launcher {
   private nativeChild: SpawnHandle | null = null
   /** Set when WE kill the child (forceBack) so its exit isn't mistaken for a crash. */
   private intentionalExit = false
+  /** Set once the arcade is closing: its window may already be gone. */
+  private quitting = false
   /** Game id that crashed on launch, and the time (ms) until it may relaunch. */
   private crashedGameId: string | null = null
   private crashCooldownUntil = 0
@@ -201,6 +206,12 @@ export class Launcher {
     }
   }
 
+  /** The arcade is closing: stop a native game and leave the window alone. */
+  quit(): void {
+    this.quitting = true
+    this.nativeChild?.kill()
+  }
+
   // ── Private ──────────────────────────────────────────────────────────────────
 
   private launchNative(game: Game, exec: string): void {
@@ -210,13 +221,37 @@ export class Launcher {
       .then(() => {
         const startedAt = this.deps.now()
         this.intentionalExit = false
-        const child = this.deps.spawn(exec, game.args, game.launchEnv)
+        let session: SessionData | undefined
+        if (game.sessionData) {
+          // Without a new folder the game would open the last player's data.
+          try {
+            session = this.deps.openSessionData(game.sessionData)
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err)
+            this.deps.notifyError(`Cannot prepare a new session for "${game.name}": ${message}`)
+            this.running = false
+            return
+          }
+        }
+        let child: SpawnHandle
+        try {
+          const env = session ? { ...game.launchEnv, ...session.env } : game.launchEnv
+          child = this.deps.spawn(exec, game.args, env, takesPhonePipe(game))
+        } catch (err) {
+          session?.dispose()
+          throw err
+        }
         this.nativeChild = child
         this.deps.hideShell()
 
         child.onExit((code) => {
           this.nativeChild = null
+          if (this.quitting) {
+            session?.dispose()
+            return
+          }
           this.deps.showShell()
+          session?.dispose()
           // An abnormal exit (signal → null, or non-zero) very soon after launch,
           // that WE didn't trigger, is a crash on launch. Report it and start a
           // cooldown so the game can't be relaunched into a flickering loop. A
@@ -241,6 +276,7 @@ export class Launcher {
         child.onError(err => {
           this.nativeChild = null
           this.deps.showShell()
+          session?.dispose()
           this.deps.notifyError(`Failed to launch "${game.name}": ${err.message}`)
           this.running = false
         })

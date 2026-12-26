@@ -43,7 +43,7 @@ import { hottestTonight, recordSession } from './session-stats'
 import { ArcadeAudio } from './ui/audio'
 import { AttractMode } from './ui/attract'
 import { CrtOverlay } from './ui/crt'
-import type { ArcadeConfig, Game } from '../../shared/types'
+import { takesPhonePipe, type ArcadeConfig, type Game } from '../../shared/types'
 
 const inElectron = typeof window.arcade !== 'undefined'
 const launcherPhoneSpec = inElectron
@@ -345,7 +345,7 @@ async function boot(): Promise<void> {
     attract.start()
   }
 
-  const startGame = (game: Game): void => {
+  const startGame = (game: Game, join = false): void => {
     if (launchPending || sessionGame || downloadPanel.isOpen) return
     audio.playSelect()
     attract.stop()
@@ -354,10 +354,10 @@ async function boot(): Promise<void> {
       sessionGame = game
       if (game.kind === 'web') {
         inWebGame = true
-        phone.setSpec(game.controller?.profile ?? gamePhoneSpec)
         launchOverlay.show(game)
       }
-      void window.arcade.launch(game.id).then(started => {
+      if (game.kind === 'web' || takesPhonePipe(game)) phone.setSpec(game.controller?.profile ?? gamePhoneSpec)
+      void window.arcade.launch(game.id, join).then(started => {
         if (!sessionGame) return
         if (started) {
           sessionStartedAt = Date.now()
@@ -381,7 +381,8 @@ async function boot(): Promise<void> {
   }
 
   const readyPanel = new ReadyPanel(host, {
-    onConfirm: startGame,
+    onConfirm: game => startGame(game),
+    onJoin: game => startGame(game, true),
     onInstall: async game => {
       Object.assign(game, await window.arcade.install(game.id))
       carousel.refocus()
@@ -445,12 +446,14 @@ async function boot(): Promise<void> {
       if (inWebGame) return
       if (donationPanel.isOpen) { donationPanel.close(); return }
       if (gamesPanel.isOpen) gamesPanel.moveSelection(-1)
+      else if (readyPanel.move(-1)) audio.playMove()
       else if (!readyPanel.isOpen && !downloadPanel.isOpen && !relayPanel.isOpen) carousel.prev()
     },
     onNext: () => {
       if (inWebGame) return
       if (donationPanel.isOpen) { donationPanel.close(); return }
       if (gamesPanel.isOpen) gamesPanel.moveSelection(1)
+      else if (readyPanel.move(1)) audio.playMove()
       else if (!readyPanel.isOpen && !downloadPanel.isOpen && !relayPanel.isOpen) carousel.next()
     },
     onLaunch: () => {

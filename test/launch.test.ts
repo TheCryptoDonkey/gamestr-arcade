@@ -51,6 +51,9 @@ interface FakeDepsState {
   chmodPaths: string[]
   spawnedExecs: string[]
   spawnedEnv?: Record<string, string>
+  spawnedPhone?: boolean
+  sessionsOpened: number
+  sessionsDisposed: number
   killCount: number
   /** Mutable fake clock (ms) backing deps.now() - advance it to test cooldowns. */
   clock: number
@@ -72,6 +75,8 @@ function makeFakeDeps(): { deps: LaunchDeps; state: FakeDepsState } {
     webClosed: false,
     chmodPaths: [],
     spawnedExecs: [],
+    sessionsOpened: 0,
+    sessionsDisposed: 0,
     killCount: 0,
     clock: 1000,
     simulateExit: (code) => exitCb?.(code),
@@ -85,10 +90,15 @@ function makeFakeDeps(): { deps: LaunchDeps; state: FakeDepsState } {
   }
 
   const deps: LaunchDeps = {
-    spawn: (exec, _args, env) => {
+    spawn: (exec, _args, env, phone) => {
       state.spawnedExecs.push(exec)
       state.spawnedEnv = env
+      state.spawnedPhone = phone
       return spawnHandle
+    },
+    openSessionData: data => {
+      state.sessionsOpened++
+      return { env: { [data.env]: '/sessions/new' }, dispose: () => { state.sessionsDisposed++ } }
     },
     chmodExec: async (path) => { state.chmodPaths.push(path) },
     hideShell: () => { state.hidden = true },
@@ -124,6 +134,82 @@ describe('Launcher - native AppImage', () => {
     new Launcher(deps).launch({ ...makeNativeGame(), launchEnv: { PALLASITE_BOOT_QUERY: 'p1&fullfx=1' } })
     await Promise.resolve()
     expect(state.spawnedEnv).toEqual({ PALLASITE_BOOT_QUERY: 'p1&fullfx=1' })
+  })
+
+  it('sends phone input only to a native game that asks for it', async () => {
+    for (const [phoneProtocol, expected] of [
+      ['joystick-pipe-v1', true], ['gamestr-controller-v1', false], [undefined, false],
+    ] as const) {
+      const { deps, state } = makeFakeDeps()
+      new Launcher(deps).launch(makeNativeGame({ controller: { adapter: 'native', phoneProtocol } }))
+      await Promise.resolve()
+      expect(state.spawnedPhone).toBe(expected)
+    }
+  })
+
+  describe('session data', () => {
+    const game = () => makeNativeGame({ launchEnv: { MODE: 'booth' }, sessionData: { env: 'TESTGAME_DATA_DIR' } })
+
+    it('gives the game a new folder and clears it on exit', async () => {
+      const { deps, state } = makeFakeDeps()
+      const launcher = new Launcher(deps)
+      launcher.launch(game())
+      await Promise.resolve()
+      expect(state.spawnedEnv).toEqual({ MODE: 'booth', TESTGAME_DATA_DIR: '/sessions/new' })
+      expect(state.sessionsDisposed).toBe(0)
+      state.simulateExit(0)
+      expect(state.sessionsDisposed).toBe(1)
+      launcher.launch(game())
+      await Promise.resolve()
+      expect(state.sessionsOpened).toBe(2)
+    })
+
+    it('clears the folder when the player is sent back to the grid', async () => {
+      const { deps, state } = makeFakeDeps()
+      const launcher = new Launcher(deps)
+      launcher.launch(game())
+      await Promise.resolve()
+      launcher.forceBack()
+      expect(state.sessionsDisposed).toBe(0) // the game may still be writing
+      state.simulateExit(null)
+      expect(state.sessionsDisposed).toBe(1)
+    })
+
+    it('clears the folder when the game fails to start', async () => {
+      const failed = makeFakeDeps()
+      new Launcher(failed.deps).launch(game())
+      await Promise.resolve()
+      failed.state.simulateError(new Error('ENOENT'))
+      expect(failed.state.sessionsDisposed).toBe(1)
+
+      const threw = makeFakeDeps()
+      threw.deps.spawn = () => { throw new Error('bad argument') }
+      const launcher = new Launcher(threw.deps)
+      launcher.launch(game())
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(threw.state.sessionsDisposed).toBe(1)
+      expect(threw.state.errors[0]).toContain('bad argument')
+      expect(launcher.isRunning).toBe(false)
+    })
+
+    it('does not start the game when no folder can be made', async () => {
+      const { deps, state } = makeFakeDeps()
+      deps.openSessionData = () => { throw new Error('disk full') }
+      const launcher = new Launcher(deps)
+      launcher.launch(game())
+      await Promise.resolve()
+      expect(state.spawnedExecs).toEqual([])
+      expect(state.hidden).toBe(false)
+      expect(state.errors[0]).toContain('disk full')
+      expect(launcher.isRunning).toBe(false)
+    })
+
+    it('opens no folder for a launch that is refused', () => {
+      const { deps, state } = makeFakeDeps()
+      new Launcher(deps).launch({ ...game(), available: false })
+      expect(state.sessionsOpened).toBe(0)
+    })
   })
 
   it('shows shell and notifies on exit', async () => {
@@ -410,6 +496,29 @@ describe('Launcher - forceBack()', () => {
 // A native game (e.g. Pallasite SIGTRAP) that exits abnormally within seconds of
 // launch must NOT be relaunchable on the next button press - otherwise a held A
 // loops launcher↔crash and strands the operator at a flickering white screen.
+
+describe('Launcher - quit()', () => {
+  it('stops a native game and clears its session without touching the window', async () => {
+    const { deps, state } = makeFakeDeps()
+    const launcher = new Launcher(deps)
+    launcher.launch(makeNativeGame({ sessionData: { env: 'TESTGAME_DATA_DIR' } }))
+    await Promise.resolve()
+    launcher.quit()
+    expect(state.killCount).toBe(1)
+    state.simulateExit(null)
+    expect(state.sessionsDisposed).toBe(1)
+    expect(state).toMatchObject({ shown: false, returned: false, errors: [] })
+  })
+
+  it('does nothing on the grid or during a web game', () => {
+    const { deps, state } = makeFakeDeps()
+    const launcher = new Launcher(deps)
+    launcher.quit()
+    launcher.launch(makeWebGame())
+    launcher.quit()
+    expect(state).toMatchObject({ killCount: 0, webClosed: false, shown: false, returned: false })
+  })
+})
 
 describe('Launcher - native crash cooldown', () => {
   it('a fast abnormal exit is reported as a crash, not a normal return', async () => {

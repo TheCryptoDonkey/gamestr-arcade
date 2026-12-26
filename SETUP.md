@@ -219,6 +219,7 @@ working. The canonical JSON Schema is
   "manifestVersion": 2,
   "url":     "https://example.com/game",   // required for web games; absent for AppImage games
   "exec":    "MyGame.AppImage",            // optional native build; URL is the fallback if absent
+  "sessionDataEnv": "MYGAME_DATA_DIR",     // optional, native only: new data folder every session
   "name":    "My Game",                    // display name (default: prettified slug)
   "tagline": "A short one-liner",          // shown under the name on the tile
   "gameId":  "my-game",                    // kind-30762 game tag the leaderboard filters on
@@ -250,6 +251,52 @@ The selector shows these facts in a controller-accessible **Ready to Play** pane
 If both `exec` and `url` are declared, an installed AppImage wins; when the binary
 is missing, the scanner falls back to the web build. An exec-only missing binary
 stays visible as **Not Ready** so the operator gets a useful diagnosis.
+
+A native game with a Joystick pipe reader can be played from a paired phone. Set
+`controller.phoneProtocol` to `joystick-pipe-v1`. See
+[native games](docs/phone-controller.md#native-games).
+
+#### Public rooms
+
+A native game whose hosts list public rooms on Nostr can show them before
+launch. Add `publicRooms` to its manifest:
+
+```jsonc
+"publicRooms": {
+  "kind": 31234,                          // the listing's addressable event kind
+  "topic": "my-game-public-rooms",        // the listing's `t` tag
+  "relays": ["wss://relay.example.com"],  // where the game lists its rooms
+  "joinArgs": ["--join"]                  // opens the join page; replaces `args`
+}
+```
+
+The Ready to Play panel then lists the fullest rooms and offers **Join a room**
+beside **Start game**. Joining opens the game with `joinArgs`. The player picks
+the room there, so the game still handles sign-in, versions and full rooms. The
+arcade connects to these relays only while the panel is open. It passes nothing
+from a listing to the game.
+
+A listing needs the tags `d`, `t`, `expiration`, `status` (`open` or `closed`),
+`arena`, `mode`, `seats` (taken, then total) and `build`. It counts for at most
+90 seconds, so a host must refresh it. Anyone can publish a listing, so treat
+the list as unverified.
+
+#### Player data on a shared cabinet
+
+A native game normally keeps its settings and any sign-in between launches, so
+the next player can open the last player's account. If the game reads its data
+folder from an environment variable, name that variable in `sessionDataEnv`. The
+name must be capitals, digits and underscores ending in `_DATA_DIR`. The arcade
+creates an empty folder for each session, passes it to the game and deletes it
+when the game exits. Folders left by a power cut are deleted when the arcade
+next starts. Saves, replays and crash reports in that folder go too.
+
+To start every session with the same settings, such as fullscreen, put those
+files in a `session-data` folder beside `game.json`. The arcade copies them into
+each new folder. Never include a sign-in or a key.
+
+A game installed by a system package can be used in place. Set `exec` to its
+absolute path.
 
 `conferenceFallback: true` is an operational claim, not catalogue copy. It
 requires `network: optional` or `offline`, a local executable or
@@ -388,6 +435,10 @@ installed separately. Pass `--booth <user@confirmed-host>` for the selected
 machine; the tracked default is historical configuration.
 
 The service uses `Restart=always` with `RestartSec=2` - a one-off crash returns to the game grid within 2 seconds - **capped** by a `StartLimitBurst=4` / `StartLimitIntervalSec=120` guard so a persistently-failing launch can't crash-loop forever (it trips to `failed` after 4 starts in 2 min instead of hammering the machine).
+
+Quitting or restarting the arcade, including through `deploy.sh`, also ends a
+running native game. After a crash, the game is ended when the arcade next
+starts. A native game has 5 seconds to close before it is killed.
 
 ### Ubuntu 24.04+ Chromium sandbox
 

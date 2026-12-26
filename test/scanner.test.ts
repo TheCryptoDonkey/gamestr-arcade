@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { scanGames } from '../src/main/scanner'
+import { takesPhonePipe } from '../src/shared/types'
 import { join } from 'node:path'
 import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -91,6 +92,92 @@ describe('scanGames', () => {
     const games = await scanGames(DIR)
     const g = games.find(g => g.id === 'exec-only')
     expect(g!.exec).toBe('/some/absolute/path/Game.AppImage')
+  })
+
+  it('reads the session data setting for native games and refuses unsafe names', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gamestr-scanner-'))
+    try {
+      const tile = async (id: string, manifest: object) => {
+        await mkdir(join(root, id))
+        await writeFile(join(root, id, 'game'), '')
+        await writeFile(join(root, id, 'game.json'), JSON.stringify(manifest))
+      }
+      await tile('plain', { exec: 'game', sessionDataEnv: 'TESTGAME_DATA_DIR' })
+      await tile('seeded', { exec: 'game', sessionDataEnv: 'TESTGAME_DATA_DIR' })
+      await mkdir(join(root, 'seeded', 'session-data'))
+      await tile('none', { exec: 'game' })
+      await tile('web', { url: 'https://example.test', sessionDataEnv: 'TESTGAME_DATA_DIR' })
+      const unsafe = ['PATH', 'HOME', 'LD_PRELOAD', 'XDG_DATA_HOME', 'testgame_DATA_DIR', 'A=B_DATA_DIR', 'X_DATA_DIR\n', '', 7, null]
+      for (const [index, name] of unsafe.entries()) await tile(`unsafe-${index}`, { exec: 'game', sessionDataEnv: name })
+
+      const games = await scanGames(root)
+      const find = (id: string) => games.find(game => game.id === id)!
+      expect(find('plain')).toMatchObject({ available: true, sessionData: { env: 'TESTGAME_DATA_DIR' } })
+      expect(find('plain').sessionData!.seed).toBeUndefined()
+      expect(find('seeded').sessionData!.seed).toBe(join(root, 'seeded', 'session-data'))
+      expect(find('none')).toMatchObject({ available: true, sessionData: undefined })
+      expect(find('web')).toMatchObject({ available: true, sessionData: undefined })
+      for (const index of unsafe.keys()) {
+        expect(find(`unsafe-${index}`)).toMatchObject({
+          available: false, availabilityReason: 'Session data setting is invalid.', sessionData: undefined,
+        })
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reads phone input settings for native games only', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gamestr-scanner-'))
+    try {
+      const profile = { version: 1, name: 'GAME', slots: { joyL: { mode: 'xy', label: 'MOVE' }, A: { label: 'JUMP' } } }
+      const controller = { adapter: 'native', phoneProtocol: 'joystick-pipe-v1', profile }
+      const tile = async (id: string, manifest: object) => {
+        await mkdir(join(root, id))
+        await writeFile(join(root, id, 'game'), '')
+        await writeFile(join(root, id, 'game.json'), JSON.stringify({ manifestVersion: 2, name: id, gameId: id, ...manifest }))
+      }
+      await tile('native', { exec: 'game', controller })
+      await tile('bad-layout', { exec: 'game', controller: { ...controller, profile: { version: 9 } } })
+      await tile('web', { url: 'https://example.test/', controller })
+
+      const games = await scanGames(root)
+      const find = (id: string) => games.find(game => game.id === id)!
+      expect(find('native').controller).toEqual(controller)
+      expect(takesPhonePipe(find('native'))).toBe(true)
+      expect(find('bad-layout').controller).toEqual({ adapter: 'native', phoneProtocol: 'joystick-pipe-v1' })
+      expect(find('web').controller).toEqual({ adapter: 'native' })
+      expect(takesPhonePipe(find('web'))).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reads public room settings for native games and drops unusable ones', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gamestr-scanner-'))
+    try {
+      const publicRooms = { kind: 31234, topic: 'test-public-rooms', relays: ['wss://relay.test'], joinArgs: ['--join'] }
+      const tile = async (id: string, manifest: object) => {
+        await mkdir(join(root, id))
+        await writeFile(join(root, id, 'game'), '')
+        await writeFile(join(root, id, 'game.json'), JSON.stringify(manifest))
+      }
+      await tile('native', { exec: 'game', publicRooms })
+      await tile('web', { url: 'https://example.test/', publicRooms })
+      const unusable = [
+        { kind: 1 }, { topic: '' }, { relays: [] }, { relays: ['ws://relay.test'] }, { relays: ['wss://'] },
+        { relays: ['https://relay.test'] }, { joinArgs: [] }, { joinArgs: '--join' }, { joinArgs: [7] },
+      ]
+      for (const [index, change] of unusable.entries()) await tile(`bad-${index}`, { exec: 'game', publicRooms: { ...publicRooms, ...change } })
+
+      const games = await scanGames(root)
+      const find = (id: string) => games.find(game => game.id === id)!
+      expect(find('native').publicRooms).toEqual(publicRooms)
+      expect(find('web').publicRooms).toBeUndefined()
+      for (const index of unusable.keys()) expect(find(`bad-${index}`)).toMatchObject({ available: true, publicRooms: undefined })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it('sorts by order then name', async () => {
