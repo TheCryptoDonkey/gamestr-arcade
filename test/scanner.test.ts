@@ -153,6 +153,33 @@ describe('scanGames', () => {
     }
   })
 
+  it('reads public room settings for native games and drops unusable ones', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gamestr-scanner-'))
+    try {
+      const publicRooms = { kind: 31234, topic: 'test-public-rooms', relays: ['wss://relay.test'], joinArgs: ['--join'] }
+      const tile = async (id: string, manifest: object) => {
+        await mkdir(join(root, id))
+        await writeFile(join(root, id, 'game'), '')
+        await writeFile(join(root, id, 'game.json'), JSON.stringify(manifest))
+      }
+      await tile('native', { exec: 'game', publicRooms })
+      await tile('web', { url: 'https://example.test/', publicRooms })
+      const unusable = [
+        { kind: 1 }, { topic: '' }, { relays: [] }, { relays: ['ws://relay.test'] }, { relays: ['wss://'] },
+        { relays: ['https://relay.test'] }, { joinArgs: [] }, { joinArgs: '--join' }, { joinArgs: [7] },
+      ]
+      for (const [index, change] of unusable.entries()) await tile(`bad-${index}`, { exec: 'game', publicRooms: { ...publicRooms, ...change } })
+
+      const games = await scanGames(root)
+      const find = (id: string) => games.find(game => game.id === id)!
+      expect(find('native').publicRooms).toEqual(publicRooms)
+      expect(find('web').publicRooms).toBeUndefined()
+      for (const index of unusable.keys()) expect(find(`bad-${index}`)).toMatchObject({ available: true, publicRooms: undefined })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('sorts by order then name', async () => {
     const games = await scanGames(DIR)
     expect(games.map(g => g.order)).toEqual([...games.map(g => g.order)].sort((a, b) => a - b))
