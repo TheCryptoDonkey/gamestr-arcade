@@ -50,7 +50,9 @@ const launcherPhoneSpec = inElectron
   ? { ...menuPhoneSpec, slots: { ...menuPhoneSpec.slots, X: { label: 'Install games' } } }
   : menuPhoneSpec
 let controllerRelay = DEFAULT_CONTROLLER_RELAY
-const phone = mountPhoneController(snapshot=> {applyPhoneGamepad(snapshot);if(typeof window.arcade !== 'undefined')window.arcade.phoneInput(snapshot)},()=>controllerRelay)
+const phone = mountPhoneController(snapshot=> {applyPhoneGamepad(snapshot);if(typeof window.arcade !== 'undefined')window.arcade.phoneInput(snapshot)},()=>controllerRelay,
+  // Left on the pairing button, focus would make Enter press that button instead of choosing a game.
+  ()=>document.getElementById('app')?.focus())
 phone.setSpec(launcherPhoneSpec)
 if (inElectron) window.arcade.onPhoneProfile(spec => { phone.setSpec(isControllerSpec(spec) ? spec : launcherPhoneSpec) })
 

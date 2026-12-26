@@ -1,4 +1,4 @@
-import { stickDirectionsFor } from '../../shared/gamepad'
+import { DPAD, stickDirectionsFor } from '../../shared/gamepad'
 import { gamePhoneSpec } from '../../shared/phone-specs'
 import type { PhoneSnapshot } from '../../shared/phone-input'
 import { takesPhonePipe, type Game } from '../../shared/types'
@@ -6,6 +6,8 @@ import { el } from './dom'
 
 /** Slot names in the order of the standard controller's buttons. */
 const BUTTONS = ['A', 'B', 'X', 'Y', 'L1', 'R1', 'L2', 'R2', 'select', 'start'] as const
+/** The d-pad follows the sticks and Guide on a standard controller. */
+const DIRECTIONS = [['dpadU', '↑', 0, -1], ['dpadD', '↓', 0, 1], ['dpadL', '←', -1, 0], ['dpadR', '→', 1, 0]] as const
 const KEYS: Record<string, readonly [number, number]> = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 }
@@ -14,10 +16,11 @@ const SPEED = 0.6
 
 interface Readout { element: HTMLElement; show(axes: readonly number[], pressed: (index: number) => boolean): void }
 
-/** Two sticks and a row of buttons that light up. */
-function readout(labels: { left: string; right: string; buttons: { index: number; text: string }[] }): Readout {
+/** The sticks in use and a row of buttons that light up. */
+function readout(labels: { left?: string; right?: string; buttons: { index: number; text: string }[] }): Readout {
   const element = el('div', 'wc-readout')
   const sticks = [labels.left, labels.right].map(label => {
+    if (label === undefined) return null
     const stick = el('div', 'wc-stick')
     const knob = el('i')
     stick.append(knob)
@@ -37,7 +40,7 @@ function readout(labels: { left: string; right: string; buttons: { index: number
     element,
     show(axes, pressed) {
       sticks.forEach((knob, side) => {
-        knob.style.transform = `translate(${(axes[side * 2] ?? 0) * 100}%, ${(axes[side * 2 + 1] ?? 0) * 100}%)`
+        if (knob) knob.style.transform = `translate(${(axes[side * 2] ?? 0) * 100}%, ${(axes[side * 2 + 1] ?? 0) * 100}%)`
       })
       for (const { index, chip } of chips) chip.classList.toggle('is-pressed', pressed(index))
     },
@@ -59,10 +62,13 @@ export function createTestGame(game: Game, join: boolean): {
   const slots = (game.controller?.profile ?? gamePhoneSpec).slots
   const phoneStatus = el('p', 'wc-status')
   const phoneReadout = readout({
-    left: slots.joyL?.label ?? 'Left stick',
-    right: slots.joyR?.label ?? 'Right stick',
-    buttons: BUTTONS.flatMap((slot, index) => slots[slot]
-      ? [{ index, text: slots[slot].label ? `${slot} · ${slots[slot].label}` : slot }] : []),
+    left: slots.joyL && (slots.joyL.label ?? 'Left stick'),
+    right: slots.joyR && (slots.joyR.label ?? 'Right stick'),
+    buttons: [
+      ...BUTTONS.map((slot, index) => ({ slot, index, name: slot as string })),
+      ...DIRECTIONS.map(([slot, name], index) => ({ slot, index: DPAD.UP + index, name })),
+    ].flatMap(({ slot, index, name }) => slots[slot]
+      ? [{ index, text: slots[slot].label ? `${name} · ${slots[slot].label}` : name }] : []),
   })
   const phonePanel = el('section', 'wc-panel wc-phone')
   phonePanel.append(el('h2', '', 'Phone'), phoneStatus, phoneReadout.element)
@@ -115,6 +121,9 @@ export function createTestGame(game: Game, join: boolean): {
       padReadout.show(pad?.axes ?? [], index => pads.some(each => each.buttons[index]?.pressed))
 
       let [x, y] = connected ? phone.axes : [0, 0]
+      if (connected && !x && !y) DIRECTIONS.forEach(([, , across, down], index) => {
+        if (phone.buttons[DPAD.UP + index]) { x += across; y += down }
+      })
       if (!x && !y && pad && Object.values(stickDirectionsFor(pad)).some(Boolean)) [x, y] = pad.axes
       if (!x && !y) for (const key of held) { x += KEYS[key][0]; y += KEYS[key][1] }
       position[0] = Math.min(1, Math.max(0, position[0] + x * SPEED * seconds))
