@@ -223,6 +223,14 @@ export class InputController {
     const pads = Array.from(navigator.getGamepads?.() ?? []).filter(
       (p): p is Gamepad => p != null,
     )
+    // The web cabinet opens games over this page. The desktop arcade hides the page instead.
+    if (document.querySelector('.web-cabinet[open]')) {
+      // Remember what is held, so the press that closes a game does nothing here.
+      this.prevButtons = Array.from({ length: 17 }, (_, i) => pads.some(p => !!p.buttons[i]?.pressed))
+      this.heldDir = directionFromGamepads(pads)
+      this.nextRepeatAt = now + REPEAT_INITIAL_MS
+      return
+    }
     const dialog = document.querySelector<HTMLDialogElement>(this.desktopPhonePairing
       ? '.player-pairing[open], .arcade-phone-dialog[open]'
       : '.player-pairing[open]')
