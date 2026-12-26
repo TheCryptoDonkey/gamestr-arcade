@@ -12,8 +12,11 @@ export interface ArcadePhoneController {
   disconnect(): void
   dispose(): void
 }
-/** `relay` selects the controller relay at pairing time; it may change after the config loads. */
-export function mountPhoneController(onInput: (snapshot:PhoneSnapshot)=>void,relay:()=>string=()=>DEFAULT_CONTROLLER_RELAY): ArcadePhoneController {
+/**
+ * `relay` selects the controller relay at pairing time; it may change after the config loads.
+ * `onPairingClosed` runs when a phone pairs and closes the dialog, after focus has returned to the button.
+ */
+export function mountPhoneController(onInput: (snapshot:PhoneSnapshot)=>void,relay:()=>string=()=>DEFAULT_CONTROLLER_RELAY,onPairingClosed?:()=>void): ArcadePhoneController {
   let host:ControllerHost|null = null, spec = menuPhoneSpec, paired = false, previous = '', snapshot = neutralPhone()
   const input = new PhoneInputState(spec)
   const opener = document.createElement('button'); opener.type='button'; opener.className='arcade-phone-open'; opener.textContent='Pair phone'; document.body.append(opener)
@@ -54,7 +57,7 @@ export function mountPhoneController(onInput: (snapshot:PhoneSnapshot)=>void,rel
       host.onInput(frame=> {input.input(frame.k,frame.v,performance.now());emit(true)})
       host.onStatus(state=> {
         reset(state.kind==='paired');status.textContent=state.kind==='paired' ? 'Phone connected · ready to play' : state.kind==='waiting' ? 'Scan the QR or enter this code in Joystick' : state.kind==='reconnecting' ? 'Reconnecting · controls released' : state.kind==='closed' ? 'Controller service unavailable · retry pairing' : 'Connecting…'
-        if(state.kind==='paired') dialog.close()
+        if(state.kind==='paired' && dialog.open) {dialog.close();onPairingClosed?.()}
       })
       host.onPlayerSuspend(()=>reset(false));host.onPlayerLeave(()=>reset(false))
       if(!dialog.open && !paired)dialog.showModal()

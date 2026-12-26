@@ -111,6 +111,38 @@ test('a phone drives the menus and the test game, and the menus wait behind it',
   await expect.poll(() => position(page)).not.toBe(before)
 })
 
+test('the keyboard still chooses a game after pairing, and Cluster Flock takes the d-pad', async ({ page }) => {
+  const { hosting, phone } = await open(page)
+  const opener = page.locator('.arcade-phone-open')
+  await opener.click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(opener).toBeFocused()
+  await opener.click()
+  await expect.poll(hosting).toBe(true)
+  phone({ type: 'peer-up' })
+  await expect(opener).toHaveText('Phone connected')
+
+  while (!await selected(page, 'Cluster Flock').isVisible()) {
+    const before = await position(page)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => position(page)).not.toBe(before)
+  }
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.ready-overlay.is-open')).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(gameScreen(page)).toBeVisible()
+
+  await expect(page.locator('.wc-phone .wc-stick')).toHaveCount(0)
+  await expect(page.locator('.wc-phone li')).toHaveText(['A · JUMP', '↑ · UP', '↓ · DOWN', '← · LEFT', '→ · RIGHT'])
+  const marker = page.locator('.wc-marker')
+  const start = (await marker.boundingBox())!.x
+  phone({ k: 'dpadR', v: '1' })
+  await expect(page.locator('.wc-phone li', { hasText: 'RIGHT' })).toHaveClass('is-pressed')
+  await expect.poll(async () => (await marker.boundingBox())!.x).toBeGreaterThan(start + 40)
+  phone({ k: 'dpadR', v: '0' })
+  await expect(page.locator('.wc-phone li.is-pressed')).toHaveCount(0)
+})
+
 test('a tile from a file shows its rooms, opens on its join page and never leaves the browser', async ({ page }) => {
   const { sent } = await open(page)
   await addTile(page, TILE)
