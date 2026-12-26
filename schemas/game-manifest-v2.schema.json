@@ -490,7 +490,10 @@
           "additionalProperties": false
         },
         "phoneProtocol": {
-          "const": "gamestr-controller-v1"
+          "enum": [
+            "gamestr-controller-v1",
+            "joystick-pipe-v1"
+          ]
         },
         "profile": {
           "$ref": "https://github.com/forgesworn/nostr-game-controller/blob/main/controller-profile.schema.json"
@@ -690,6 +693,29 @@
     "source": {
       "type": "string"
     }
+  },
+  "if": {
+    "required": [
+      "controller"
+    ],
+    "properties": {
+      "controller": {
+        "type": "object",
+        "required": [
+          "phoneProtocol"
+        ],
+        "properties": {
+          "phoneProtocol": {
+            "const": "joystick-pipe-v1"
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "exec"
+    ]
   },
   "anyOf": [
     {

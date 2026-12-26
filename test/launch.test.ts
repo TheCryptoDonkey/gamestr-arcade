@@ -51,6 +51,7 @@ interface FakeDepsState {
   chmodPaths: string[]
   spawnedExecs: string[]
   spawnedEnv?: Record<string, string>
+  spawnedPhone?: boolean
   sessionsOpened: number
   sessionsDisposed: number
   killCount: number
@@ -89,9 +90,10 @@ function makeFakeDeps(): { deps: LaunchDeps; state: FakeDepsState } {
   }
 
   const deps: LaunchDeps = {
-    spawn: (exec, _args, env) => {
+    spawn: (exec, _args, env, phone) => {
       state.spawnedExecs.push(exec)
       state.spawnedEnv = env
+      state.spawnedPhone = phone
       return spawnHandle
     },
     openSessionData: data => {
@@ -132,6 +134,17 @@ describe('Launcher - native AppImage', () => {
     new Launcher(deps).launch({ ...makeNativeGame(), launchEnv: { PALLASITE_BOOT_QUERY: 'p1&fullfx=1' } })
     await Promise.resolve()
     expect(state.spawnedEnv).toEqual({ PALLASITE_BOOT_QUERY: 'p1&fullfx=1' })
+  })
+
+  it('sends phone input only to a native game that asks for it', async () => {
+    for (const [phoneProtocol, expected] of [
+      ['joystick-pipe-v1', true], ['gamestr-controller-v1', false], [undefined, false],
+    ] as const) {
+      const { deps, state } = makeFakeDeps()
+      new Launcher(deps).launch(makeNativeGame({ controller: { adapter: 'native', phoneProtocol } }))
+      await Promise.resolve()
+      expect(state.spawnedPhone).toBe(expected)
+    }
   })
 
   describe('session data', () => {

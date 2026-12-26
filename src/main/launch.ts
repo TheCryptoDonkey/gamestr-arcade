@@ -13,7 +13,7 @@
  * logic path only; actual execution is unverified on macOS.
  */
 
-import type { Game, GameSessionData } from '../shared/types'
+import { takesPhonePipe, type Game, type GameSessionData } from '../shared/types'
 import type { SessionData } from './session-data'
 
 // ── Deps interface ────────────────────────────────────────────────────────────
@@ -38,8 +38,8 @@ export interface SpawnHandle {
  * In tests, pass a `FakeDeps` object that records what was called.
  */
 export interface LaunchDeps {
-  /** Spawn a native game with its launch arguments and cabinet environment. */
-  spawn(exec: string, args?: string[], env?: Record<string, string>): SpawnHandle
+  /** Spawn a native game with its launch arguments and cabinet environment. `phone` sends it phone input. */
+  spawn(exec: string, args?: string[], env?: Record<string, string>, phone?: boolean): SpawnHandle
   /** Create a new data folder for one session of a native game. */
   openSessionData(data: GameSessionData): SessionData
   /** Ensure the file at `path` is executable, changing its mode only if needed. */
@@ -227,7 +227,8 @@ export class Launcher {
         }
         let child: SpawnHandle
         try {
-          child = this.deps.spawn(exec, game.args, session ? { ...game.launchEnv, ...session.env } : game.launchEnv)
+          const env = session ? { ...game.launchEnv, ...session.env } : game.launchEnv
+          child = this.deps.spawn(exec, game.args, env, takesPhonePipe(game))
         } catch (err) {
           session?.dispose()
           throw err

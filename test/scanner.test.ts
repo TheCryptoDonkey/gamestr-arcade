@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { scanGames } from '../src/main/scanner'
+import { takesPhonePipe } from '../src/shared/types'
 import { join } from 'node:path'
 import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -121,6 +122,32 @@ describe('scanGames', () => {
           available: false, availabilityReason: 'Session data setting is invalid.', sessionData: undefined,
         })
       }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reads phone input settings for native games only', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gamestr-scanner-'))
+    try {
+      const profile = { version: 1, name: 'GAME', slots: { joyL: { mode: 'xy', label: 'MOVE' }, A: { label: 'JUMP' } } }
+      const controller = { adapter: 'native', phoneProtocol: 'joystick-pipe-v1', profile }
+      const tile = async (id: string, manifest: object) => {
+        await mkdir(join(root, id))
+        await writeFile(join(root, id, 'game'), '')
+        await writeFile(join(root, id, 'game.json'), JSON.stringify({ manifestVersion: 2, name: id, gameId: id, ...manifest }))
+      }
+      await tile('native', { exec: 'game', controller })
+      await tile('bad-layout', { exec: 'game', controller: { ...controller, profile: { version: 9 } } })
+      await tile('web', { url: 'https://example.test/', controller })
+
+      const games = await scanGames(root)
+      const find = (id: string) => games.find(game => game.id === id)!
+      expect(find('native').controller).toEqual(controller)
+      expect(takesPhonePipe(find('native'))).toBe(true)
+      expect(find('bad-layout').controller).toEqual({ adapter: 'native', phoneProtocol: 'joystick-pipe-v1' })
+      expect(find('web').controller).toEqual({ adapter: 'native' })
+      expect(takesPhonePipe(find('web'))).toBe(false)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

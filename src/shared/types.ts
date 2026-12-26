@@ -47,7 +47,8 @@ export interface GameControllerCertification {
 export interface GameControllerContract {
   /** Game-owned default controller presentation, from the game definition. */
   profile?: ControllerSpec
-  phoneProtocol?: 'gamestr-controller-v1'
+  /** How the game receives a paired phone: from its web page, or as frames on a native game's standard input. */
+  phoneProtocol?: 'gamestr-controller-v1' | 'joystick-pipe-v1'
   /** Native leaves the Gamepad API alone; other modes add only their named synthetic channels. */
   adapter: GameInputAdapter
   certification?: GameControllerCertification
@@ -282,4 +283,9 @@ export interface DonationConfig {
   minSessionSeconds?: number
   /** Auto-dismiss after this long (default 30 s). */
   showSeconds?: number
+}
+
+/** Whether a native game reads a paired phone from its standard input. */
+export function takesPhonePipe(game: Game): boolean {
+  return game.kind === 'appimage' && game.controller?.phoneProtocol === 'joystick-pipe-v1'
 }

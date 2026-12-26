@@ -6,7 +6,17 @@ Origin policy always agree.
 
 The cabinet and both public web editions offer **Pair phone**. The QR opens Joystick in the phone's browser; a six-character code displays as `ABC DEF`. The controller-options page retains the exact session/version/broker and offers browser installation or an already-installed native app. App Store/Google Play links remain unavailable until Joystick's public store listings exist.
 
-The cabinet uses the existing Joystick v2 host SDK and validates a narrow input snapshot before forwarding it from the trusted shell to the active isolated game view. The game sees a standard virtual Gamepad; physical input remains usable. Keyboard/pointer translation still follows the game's manifest adapter. Input does not grant Nostr signing or wallet permission. Native process/AppImage games are not controlled by this browser bridge.
+The cabinet uses the existing Joystick v2 host SDK and validates a narrow input snapshot before forwarding it from the trusted shell to the active isolated game view. The game sees a standard virtual Gamepad; physical input remains usable. Keyboard/pointer translation still follows the game's manifest adapter. Input does not grant Nostr signing or wallet permission.
+
+## Native games
+
+A native game receives phone input only when its manifest sets `controller.phoneProtocol` to `joystick-pipe-v1`. The arcade then starts it with `JOYSTICK_PIPE=1` and writes six-byte frames to its standard input: four signed axes from −127 to 127 (left X and Y, right X and Y), a button byte with A, B, X, Y, L1, R1, L2 and R2 in bits 0 to 7, and a byte that is 1 while the phone has control. This is the layout of the Rust reader in the Joystick repository's `integrations/fray`. A game without a compatible reader ignores the phone.
+
+Frames are sent on every change and every 75 ms. A stick returns to centre after 750 ms without phone data. The phone takes control when it is first used in a session and gives it up after 10 seconds without input or when it disconnects, so a paired phone that nobody is using does not block the cabinet controller. `controller.profile` sets the phone's layout. Without one the phone shows the general game layout. The d-pad, start and select have no place in the frame, so leave them out of the layout.
+
+Only one phone can play. Menus depend on the game, and leaving the game still needs the cabinet controller or keyboard.
+
+## Pairing and web games
 
 The arcade explicitly selects `controllerRelay` in `arcade.config.json` (default `wss://controller.pallasite.app/`) rather than relying on SDK defaults. The owner's hosted relay accepts game screens only from the owner's own sites, so the Electron cabinet, which loads from a file, presents `https://arcade.600.wtf` as the `Origin` only on the trusted shell's host WebSocket handshakes to the production relay (`src/main/relay-origin.ts`). Custom relays keep their original headers. The relay forwards only a closed vocabulary of labels and names, so the built-in menu and game specs and the shipped game profiles use words from it (`scripts/check-owner-games-vocab.mjs` in the Joystick repository runs them); a game definition with other labels still pairs, but the phone shows its own default for those buttons.
 

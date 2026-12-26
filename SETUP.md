@@ -252,6 +252,10 @@ If both `exec` and `url` are declared, an installed AppImage wins; when the bina
 is missing, the scanner falls back to the web build. An exec-only missing binary
 stays visible as **Not Ready** so the operator gets a useful diagnosis.
 
+A native game with a Joystick pipe reader can be played from a paired phone. Set
+`controller.phoneProtocol` to `joystick-pipe-v1`. See
+[native games](docs/phone-controller.md#native-games).
+
 #### Player data on a shared cabinet
 
 A native game normally keeps its settings and any sign-in between launches, so

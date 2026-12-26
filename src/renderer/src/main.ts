@@ -43,7 +43,7 @@ import { hottestTonight, recordSession } from './session-stats'
 import { ArcadeAudio } from './ui/audio'
 import { AttractMode } from './ui/attract'
 import { CrtOverlay } from './ui/crt'
-import type { ArcadeConfig, Game } from '../../shared/types'
+import { takesPhonePipe, type ArcadeConfig, type Game } from '../../shared/types'
 
 const inElectron = typeof window.arcade !== 'undefined'
 const launcherPhoneSpec = inElectron
@@ -354,9 +354,9 @@ async function boot(): Promise<void> {
       sessionGame = game
       if (game.kind === 'web') {
         inWebGame = true
-        phone.setSpec(game.controller?.profile ?? gamePhoneSpec)
         launchOverlay.show(game)
       }
+      if (game.kind === 'web' || takesPhonePipe(game)) phone.setSpec(game.controller?.profile ?? gamePhoneSpec)
       void window.arcade.launch(game.id).then(started => {
         if (!sessionGame) return
         if (started) {
