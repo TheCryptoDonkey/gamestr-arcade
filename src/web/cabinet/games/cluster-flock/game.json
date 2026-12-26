@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 2,
+  "name": "Cluster Flock",
+  "tagline": "Last bird standing on a three-lane farm run",
+  "gameId": "cluster-flock",
+  "genres": [
+    "arcade",
+    "runner"
+  ],
+  "exec": "/usr/bin/gameflock",
+  "inputModes": [
+    "keyboard",
+    "pointer"
+  ],
+  "controller": {
+    "adapter": "native"
+  },
+  "controlHints": [
+    "ARROWS = MOVE",
+    "SPACE = JUMP"
+  ],
+  "players": {
+    "min": 1,
+    "max": 6
+  },
+  "network": "optional"
+}

@@ -10,7 +10,7 @@ import addFormats from 'ajv-formats'
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const schemaPath = join(root, 'schemas', 'game-manifest-v2.schema.json')
 const roots = process.argv.slice(2).map(path => resolve(path))
-if (!roots.length) roots.push(join(root, 'games'), join(root, 'examples', 'games'))
+if (!roots.length) roots.push(join(root, 'games'), join(root, 'examples', 'games'), join(root, 'src', 'web', 'cabinet', 'games'))
 
 const schema = JSON.parse(await readFile(schemaPath, 'utf8'))
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false })

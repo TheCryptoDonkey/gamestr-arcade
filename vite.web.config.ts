@@ -9,7 +9,7 @@ import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs
 import { join, relative } from 'node:path'
 import editions from './web.editions.json'
 import { definitionPreview } from './tools/game-definition-preview'
-import { webCabinetData } from './tools/web-cabinet-data'
+import { webCabinetConfig } from './tools/web-cabinet-data'
 
 const projectRoot = import.meta.dirname
 const gamesDir = join(projectRoot, 'games')
@@ -232,10 +232,10 @@ function webData(): Plugin {
         res.setHeader('cache-control', 'no-store')
         res.end(JSON.stringify(await catalogue()))
       })
-      server.middlewares.use('/cabinet/games.json', async (_req, res) => {
+      server.middlewares.use('/cabinet/config.json', async (_req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8')
         res.setHeader('cache-control', 'no-store')
-        res.end(JSON.stringify(await webCabinetData(projectRoot)))
+        res.end(JSON.stringify(await webCabinetConfig(projectRoot)))
       })
       server.middlewares.use('/schemas/game-manifest-v2.schema.json', async (_req, res) => {
         res.setHeader('content-type', 'application/schema+json; charset=utf-8')

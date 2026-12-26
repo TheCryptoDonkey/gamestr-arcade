@@ -3,30 +3,27 @@ import { ConferencePlayer, type PlayerState } from '../../shared/conference-play
 import { neutralPhone } from '../../shared/phone-input'
 import type { ArcadeConfig, Game } from '../../shared/types'
 import { openGame, type GameScreen } from './game-screen'
-import { CONTROLLER_TEST, testTiles } from './tiles'
-
-/** Written by the build: the public tiles and the parts of the arcade settings a page may see. */
-interface CabinetData { config: ArcadeConfig; games: Game[] }
+import { FRAY_GAMES, testTiles } from './tiles'
 
 const NEEDS_ARCADE = 'Adding games needs a real arcade. To try a tile here, choose Test cabinet.'
 
-async function loadData(): Promise<CabinetData> {
-  const response = await fetch('/cabinet/games.json')
-  if (!response.ok) throw new Error(`The game list did not load (${response.status}).`)
+/** Written by the build: the arcade settings a page may see. */
+async function loadConfig(): Promise<ArcadeConfig> {
+  const response = await fetch('/cabinet/config.json')
+  if (!response.ok) throw new Error(`The arcade settings did not load (${response.status}).`)
   return response.json()
 }
 
 /**
  * Stands in for the desktop arcade behind its own screen, so that screen runs in a web page unchanged.
- * Menus, controllers, phone pairing, sign-in, scores and rooms are the real ones. Native games are not.
+ * Menus, controllers, phone pairing, sign-in, scores and rooms are the real ones. The games are not: a test screen opens instead.
  */
 export function createArcadeBridge(): Window['arcade'] {
-  const data = loadData()
+  const config = loadConfig()
   let games: Game[] = []
   let screen: GameScreen | null = null
   let phone = neutralPhone()
   let returned = (): void => {}
-  let ready = (): void => {}
   let failed = (_message: string): void => {}
   let playerChanged = (_state: PlayerState): void => {}
   const player = new ConferencePlayer({
@@ -42,14 +39,15 @@ export function createArcadeBridge(): Window['arcade'] {
     endPlayerSession: async () => player.end(),
     onPlayerState: cb => { playerChanged = cb },
     phoneInput: snapshot => { phone = snapshot },
-    // The arcade uses this for a web game that sends its own phone layout. A framed game cannot.
+    // Only web games send their own phone layout or say when they have loaded.
     onPhoneProfile: () => {},
+    onWebReady: () => {},
     gamepadDiagnostics: false,
-    getConfig: async () => (await data).config,
+    getConfig: () => config,
     async listGames() {
-      const own = [...testTiles(), CONTROLLER_TEST]
+      const own = testTiles()
       const replaced = new Set(own.map(game => game.id))
-      games = [...own, ...(await data).games.filter(game => !replaced.has(game.id))]
+      games = [...own, ...FRAY_GAMES.filter(game => !replaced.has(game.id))]
       return games
     },
     async launch(id, join = false) {
@@ -58,7 +56,6 @@ export function createArcadeBridge(): Window['arcade'] {
       if (!game) { failed(`Unknown game id: ${id}`); return false }
       screen = openGame(game, join, {
         phone: () => phone,
-        onReady: () => ready(),
         onExit: () => { screen = null; returned() },
       })
       return true
@@ -66,7 +63,6 @@ export function createArcadeBridge(): Window['arcade'] {
     back: async () => screen?.close(),
     markReady: async () => true,
     onReturn: cb => { returned = cb },
-    onWebReady: cb => { ready = cb },
     onError: cb => { failed = cb },
     install: async () => { throw new Error(NEEDS_ARCADE) },
     localGames: async () => ({

@@ -1,10 +1,10 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { scanGames } from '../src/main/scanner'
-import { CONTROLLER_TEST, MAX_TILE_BYTES, tileFromManifest } from '../src/web/cabinet/tiles'
-import { webCabinetData } from '../tools/web-cabinet-data'
+import { FRAY_GAMES, MAX_TILE_BYTES, tileFromManifest } from '../src/web/cabinet/tiles'
+import { webCabinetConfig } from '../tools/web-cabinet-data'
 
 const tile = {
   manifestVersion: 2,
@@ -25,7 +25,6 @@ describe('tiles on the web cabinet', () => {
 
   it.each([
     ['a native game', tile],
-    ['a web game', { name: 'Paper Planes', gameId: 'paper-planes', url: 'https://planes.example.com/', genres: ['arcade'] }],
     ['an unusable data setting', { ...tile, sessionDataEnv: 'PATH' }],
     ['unusable rooms', { ...tile, publicRooms: { ...tile.publicRooms, kind: 1 } }],
   ])('reads %s as an arcade with the game installed does', async (_name, manifest) => {
@@ -43,7 +42,7 @@ describe('tiles on the web cabinet', () => {
     ['not json', 'That file is not valid JSON.'],
     ['[]', 'That file is not a game.json.'],
     ['{"exec":"x"}', 'The tile needs a name or a gameId.'],
-    ['{"name":"Planes"}', 'The tile needs an exec or a url.'],
+    ['{"name":"Planes","url":"https://planes.example.com/"}', 'The tile needs an exec. Web games do not run here.'],
     [' '.repeat(MAX_TILE_BYTES + 1), 'That file is too large to be a game.json.'],
   ])('refuses %.20s', (text, reason) => {
     expect(() => tileFromManifest(text)).toThrow(reason)
@@ -56,17 +55,20 @@ describe('tiles on the web cabinet', () => {
     expect(read('javascript:alert(1)')).toBe('')
   })
 
-  it('has a controller test that accepts a phone', () => {
-    expect(CONTROLLER_TEST).toMatchObject({ id: 'controller-test', available: true, controller: { phoneProtocol: 'joystick-pipe-v1' } })
-    expect(CONTROLLER_TEST.controller?.profile?.slots.A).toBeDefined()
+  it('shows the Fray games and nothing else', async () => {
+    const listed = await readdir(resolve('src/web/cabinet/games'))
+    expect(FRAY_GAMES.map(game => game.id).sort()).toEqual(listed.sort())
+    expect(FRAY_GAMES.every(game => game.kind === 'appimage' && game.available)).toBe(true)
+  })
+
+  it.each(['pecking-order', 'stampede'])('gives %s its phone layout', id => {
+    const game = FRAY_GAMES.find(each => each.id === id)
+    expect(game?.controller).toMatchObject({ phoneProtocol: 'joystick-pipe-v1', profile: { name: game?.name } })
   })
 })
 
-it('publishes only web games and no payment settings', async () => {
-  const { config, games } = await webCabinetData(resolve('.'))
-  expect(games.length).toBeGreaterThan(10)
-  expect(games.every(game => game.kind === 'web' && !('exec' in game))).toBe(true)
-  expect(games.map(game => game.id)).not.toContain('payment-lab')
+it('publishes no payment settings', async () => {
+  const config = await webCabinetConfig(resolve('.'))
   expect(config).not.toHaveProperty('donation')
   expect(config).not.toHaveProperty('webln')
   expect(config.leaderboard.provider).toBe('gamestr')

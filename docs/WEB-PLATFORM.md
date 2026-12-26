@@ -145,10 +145,8 @@ npm run build:web:cabinet   # after npm run build:web
 ```
 
 - **As on a cabinet:** menus, controllers, phone pairing, player sign-in, scores and public rooms.
-- **Web games** open in the page where their site allows it, and as a link where it does not. A phone cannot control them from here. The sites that allow it are listed in `game-screen.ts`.
-- **Identity and wallet:** a player can sign in, but games opened here do not receive that sign-in or the arcade's wallet.
-- **Native games** cannot run in a page. A test screen opens instead. It shows the phone and controller input, and the command the arcade would run.
-- **Your own tiles:** choose Test cabinet, then add a `game.json`. It is kept in that browser and not uploaded.
+- **Games:** only games built on [Fray](https://github.com/forgesworn/fray), listed in `src/web/cabinet/games/`. They are native, so they cannot run in a page. A test screen opens instead. It shows the phone and controller input, and the command the arcade would run.
+- **Your own tiles:** choose Test cabinet, then add a `game.json` for a native game. It is kept in that browser and not uploaded.
 
 The hosted phone relay accepts game screens only from the owner's own sites, so a
 phone cannot pair with a copy running on your own machine. `scripts/deploy-web.sh`

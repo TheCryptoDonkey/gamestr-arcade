@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import { join } from 'node:path'
 import editions from './web.editions.json'
-import { webCabinetData } from './tools/web-cabinet-data'
+import { webCabinetConfig } from './tools/web-cabinet-data'
 
 const projectRoot = import.meta.dirname
 
@@ -15,9 +15,9 @@ export default defineConfig({
   base: '/cabinet/',
   publicDir: false,
   plugins: [{
-    name: 'web-cabinet-data',
+    name: 'web-cabinet-config',
     async generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'games.json', source: JSON.stringify(await webCabinetData(projectRoot)) })
+      this.emitFile({ type: 'asset', fileName: 'config.json', source: JSON.stringify(await webCabinetConfig(projectRoot)) })
     },
   }],
   build: {

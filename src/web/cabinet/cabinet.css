@@ -26,15 +26,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #05070f; c
   display: grid; grid-template-rows: auto 1fr; width: 100vw; max-width: none; height: 100dvh; max-height: none;
   border: 0; background: #05070f; color: #eaf6ff; font: 16px/1.4 system-ui; outline: none;
 }
-/* The arcade's own loading screen shows through until the game has loaded. */
-.web-cabinet-game.is-loading { opacity: 0; }
 .wc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; background: #0a111f; border-bottom: 1px solid #1f2b42; }
 .wc-name { font-size: 18px; }
 .wc-note { flex: 1 1 12rem; color: #c5d2e4; font-size: 14px; }
-.wc-frame { width: 100%; height: 100%; border: 0; background: #000; }
-.wc-card { place-self: center; width: min(32rem, calc(100vw - 32px)); text-align: center; }
-.wc-card h2 { font-size: 28px; line-height: 1.2; }
-.wc-card p { margin: 12px 0 24px; color: #c5d2e4; }
 
 .wc-test { display: grid; grid-template-rows: minmax(9rem, 1fr) auto; gap: 16px; min-height: 0; padding: 16px; overflow: auto; }
 .wc-field { position: relative; overflow: hidden; border: 1px solid #26344f; border-radius: 16px; background: radial-gradient(circle at 50% 50%, #12203a, #070c17); }

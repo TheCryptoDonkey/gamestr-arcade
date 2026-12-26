@@ -12,13 +12,13 @@ const TILE = {
   controller: {
     adapter: 'native',
     phoneProtocol: 'joystick-pipe-v1',
-    profile: { version: 1, name: 'Paper Planes', slots: { joyL: { mode: 'xy', label: 'Fly' }, A: { label: 'Fold' }, B: { label: 'Drop' } } },
+    profile: { version: 1, name: 'Paper Planes', slots: { joyL: { mode: 'xy', label: 'Fly' }, A: { label: 'Fold' }, B: { label: 'Drop' }, X: { label: 'Roll' } } },
   },
   publicRooms: { kind: 30999, topic: 'paper-planes-test', relays: [ROOM_RELAY], joinArgs: ['--lobby'] },
 }
 
 /** Open the cabinet with no public network, a pretend controller and a pretend room relay. */
-async function open(page: Page): Promise<{ sent: string[]; phone(frame: object): void }> {
+async function open(page: Page): Promise<{ sent: string[]; hosting(): boolean; phone(frame: object): void }> {
   const sent: string[] = []
   let host: WebSocketRoute | undefined
   await page.route(url => url.hostname !== '127.0.0.1', route => { sent.push(route.request().url() + (route.request().postData() ?? '')); return route.abort() })
@@ -51,8 +51,8 @@ async function open(page: Page): Promise<{ sent: string[]; phone(frame: object):
   })
   await page.goto(CABINET)
   await expect(page.locator('.arcade-player-open')).toBeVisible()
-  await expect(selected(page, 'Controller test')).toBeVisible()
-  return { sent, phone: frame => host!.send(JSON.stringify(frame)) }
+  await expect(selected(page, 'Pecking Order')).toBeVisible()
+  return { sent, hosting: () => host !== undefined, phone: frame => host!.send(JSON.stringify(frame)) }
 }
 
 const hold = (page: Page, ...buttons: number[]) => page.evaluate(pressed => (window as any).hold(...pressed), buttons)
@@ -67,9 +67,12 @@ async function addTile(page: Page, tile: object): Promise<void> {
 }
 
 test('a phone drives the menus and the test game, and the menus wait behind it', async ({ page }) => {
-  const { phone } = await open(page)
+  const { hosting, phone } = await open(page)
+  await addTile(page, TILE)
+  await expect(selected(page, 'Paper Planes')).toBeVisible()
   await page.getByRole('button', { name: 'Pair phone', exact: true }).click()
   await expect(page.locator('.arcade-phone-code')).toHaveText(/^[A-Z]{3} [A-Z]{3}$/)
+  await expect.poll(hosting).toBe(true)
   phone({ type: 'peer-up' })
   await expect(page.getByRole('button', { name: 'Phone connected', exact: true })).toBeVisible()
 
@@ -128,14 +131,14 @@ test('a tile from a file shows its rooms, opens on its join page and never leave
 
   await page.getByRole('button', { name: 'Test cabinet', exact: true }).click()
   await page.getByRole('button', { name: 'Remove my tiles' }).click()
-  await expect(selected(page, 'Controller test')).toBeVisible()
+  await expect(selected(page, 'Pecking Order')).toBeVisible()
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('Paper')
 })
 
 test('a file that is not a tile is refused with a reason', async ({ page }) => {
   await open(page)
-  await addTile(page, { name: 'Nothing to run' })
-  await expect(page.locator('.wc-tester [role="status"]')).toHaveText('The tile needs an exec or a url.')
+  await addTile(page, { name: 'A web game', url: 'https://planes.example.com/' })
+  await expect(page.locator('.wc-tester [role="status"]')).toHaveText('The tile needs an exec. Web games do not run here.')
   await expect(page.getByRole('button', { name: 'Remove my tiles' })).toBeHidden()
 })
 
@@ -155,30 +158,14 @@ test('View and Menu together close a native game, and either one alone does not'
   await expect(gameScreen(page)).toHaveCount(0)
 })
 
-test('web games open in the page where their site allows it, and as a link where it does not', async ({ page }) => {
+test('only the Fray games are on the cabinet', async ({ page }) => {
   await open(page)
-  await page.route('https://blockstr.io/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><h1>Framed game</h1>' }))
-  await page.getByRole('button', { name: /Blockstr/i }).first().click()
-  await expect(selected(page, 'Blockstr')).toBeVisible()
-  await page.locator('.cta').click()
-  await page.getByRole('button', { name: /START GAME/ }).click()
-  await expect(page.frameLocator('.wc-frame').getByRole('heading', { name: 'Framed game' })).toBeVisible()
-  await expect(gameScreen(page)).not.toHaveClass(/is-loading/)
-  await hold(page, 1)
-  await frames(page)
-  await expect(gameScreen(page)).toBeVisible()
-  await hold(page)
-  await page.getByRole('button', { name: 'Back to the arcade' }).click()
-  await expect(gameScreen(page)).toHaveCount(0)
-
-  await addTile(page, { name: 'Closed site', url: 'https://closed.example.com/' })
-  await expect(selected(page, 'Closed site')).toBeVisible()
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Enter')
-  const link = page.getByRole('link', { name: 'Open Closed site' })
-  await expect(link).toHaveAttribute('href', 'https://closed.example.com/')
-  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-  await frames(page)
-  await hold(page, 1)
-  await expect(gameScreen(page)).toHaveCount(0)
+  const seen = new Set<string>()
+  for (let step = 0; step < 6; step += 1) {
+    const before = await position(page)
+    seen.add((await page.locator('.tile-active .tile-cap').textContent())!.trim())
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => position(page)).not.toBe(before)
+  }
+  expect([...seen].sort()).toEqual(['Cluster Flock', 'Pecking Order', 'Stampede'])
 })

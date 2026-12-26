@@ -1,6 +1,8 @@
-import { manifestFields, sessionDataEnv, validWebUrl } from '../../shared/game-manifest'
-import { gamePhoneSpec } from '../../shared/phone-specs'
+import { manifestFields, sessionDataEnv } from '../../shared/game-manifest'
 import type { Game } from '../../shared/types'
+import clusterFlock from './games/cluster-flock/game.json'
+import peckingOrder from './games/pecking-order/game.json'
+import stampede from './games/stampede/game.json'
 
 /** Tiles a tester has added. They stay in this browser and are never sent anywhere. */
 const STORE = 'gamestr-cabinet-tiles'
@@ -24,37 +26,24 @@ export function tileFromManifest(text: string): Game {
   if (!label) throw new Error('The tile needs a name or a gameId.')
   // An arcade takes the id from the tile's folder, which a single file does not carry.
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  const native = typeof meta.exec === 'string' && meta.exec !== ''
-  if (!native && typeof meta.url !== 'string') throw new Error('The tile needs an exec or a url.')
-  const kind = native ? 'appimage' : 'web'
-  const env = sessionDataEnv(meta, kind)
-  const available = env !== null && (native || validWebUrl(meta.url))
+  if (typeof meta.exec !== 'string' || !meta.exec) throw new Error('The tile needs an exec. Web games do not run here.')
+  const env = sessionDataEnv(meta, 'appimage')
+  const available = env !== null
   return {
     id,
-    kind,
-    ...(native ? { exec: meta.exec } : { url: meta.url }),
-    ...manifestFields(id, meta, kind),
+    kind: 'appimage',
+    exec: meta.exec,
+    ...manifestFields(id, meta, 'appimage'),
     sessionData: env ? { env } : undefined,
     logo: meta.textLogo === true ? '' : remoteArt(meta.logoUrl),
     hero: remoteArt(meta.heroUrl) || undefined,
     available,
-    availabilityReason: available ? undefined : native ? 'Session data setting is invalid.' : 'Game URL is invalid.',
+    availabilityReason: available ? undefined : 'Session data setting is invalid.',
   }
 }
 
-/** Always on the web cabinet, so a phone and controller can be tried without a tile of your own. */
-export const CONTROLLER_TEST = tileFromManifest(JSON.stringify({
-  manifestVersion: 2,
-  name: 'Controller test',
-  tagline: 'Check a phone or controller',
-  exec: '/usr/games/controller-test',
-  sessionDataEnv: 'CONTROLLER_TEST_DATA_DIR',
-  accent: '#80efcf',
-  genres: ['test'],
-  inputModes: ['gamepad', 'keyboard'],
-  controller: { adapter: 'native', phoneProtocol: 'joystick-pipe-v1', profile: { ...gamePhoneSpec, name: 'Controller test' } },
-  network: 'offline',
-}))
+/** The games the web cabinet shows: the ones built on Fray, for multiplayer without a game server. */
+export const FRAY_GAMES = [peckingOrder, stampede, clusterFlock].map(manifest => tileFromManifest(JSON.stringify(manifest)))
 
 function stored(): string[] {
   try {
