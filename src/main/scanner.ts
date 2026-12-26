@@ -1,6 +1,7 @@
 import { controllerProfileFromGameDefinition } from '@forgesworn/joystick-protocol'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { SESSION_DATA_ENV, SESSION_DATA_SEED } from './session-data'
 import type {
   Game,
   GameCapabilities,
@@ -211,11 +212,17 @@ export async function buildGame(
   // Sibling hero wins; otherwise try resolveHero (heroUrl / og:image derivation).
   const hero = siblingHero ?? (await resolveHero({ heroUrl, gameUrl })) ?? undefined
 
-  const available = launch.kind === 'appimage' ? await exists(launch.exec) : validWebUrl(launch.url)
+  const sessionEnv = launch.kind === 'appimage' ? meta?.sessionDataEnv : undefined
+  // An unusable name blocks the tile. Ignoring it would keep one player's data for the next.
+  const sessionEnvValid = sessionEnv === undefined || (typeof sessionEnv === 'string' && SESSION_DATA_ENV.test(sessionEnv))
+  const sessionSeed = join(dir, SESSION_DATA_SEED)
+
+  const installed = launch.kind === 'appimage' ? await exists(launch.exec) : validWebUrl(launch.url)
+  const available = installed && sessionEnvValid
   const availabilityReason = available
     ? undefined
     : launch.kind === 'appimage'
-      ? 'Native game file is missing.'
+      ? installed ? 'Session data setting is invalid.' : 'Native game file is missing.'
       : 'Game URL is invalid.'
 
   const sessionMinutes = Number(meta?.sessionMinutes)
@@ -227,6 +234,9 @@ export async function buildGame(
     tagline: meta?.tagline,
     ...launch,
     args: Array.isArray(meta?.args) ? (meta.args as unknown[]).map(String) : undefined,
+    sessionData: sessionEnv !== undefined && sessionEnvValid
+      ? { env: sessionEnv, seed: (await exists(sessionSeed)) ? sessionSeed : undefined }
+      : undefined,
     gameId,
     tHints: meta?.tHints,
     // `textLogo: true` opts out of icon art entirely so the shell renders its neon

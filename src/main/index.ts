@@ -9,7 +9,7 @@ import {isControllerSpec} from '@forgesworn/joystick-protocol'
 
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, net, protocol, session as electronSession, WebContentsView } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
-import { chmod, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -24,6 +24,8 @@ import webEditions from '../../web.editions.json'
 import proofOfPlayManifest from '../../resources/btc-proof-of-play.game.json'
 import { buildGamesList, buildLinkedGame, isPathAllowed, mediaUrlToPath, playerVisibleGames, MEDIA_SCHEME } from './games'
 import { withBoothMode } from './booth-mode'
+import { ensureExecutable } from './executable'
+import { SessionDataStore } from './session-data'
 import { fetchGamestrCatalogue } from './gamestr-catalogue'
 import type { CatalogueDeps } from './gamestr-catalogue'
 import { importGameToFolder } from './gamestr-import'
@@ -441,8 +443,10 @@ function hasSystemdRun(): boolean {
 }
 
 /** Build the real `LaunchDeps` for production use. */
-function buildLaunchDeps(): LaunchDeps {
+function buildLaunchDeps(sessionData: SessionDataStore): LaunchDeps {
   return {
+    openSessionData: data => sessionData.open(data),
+
     spawn(exec, args = [], extraEnv = {}) {
       // Launch native games via the systemd USER MANAGER, not as a child of this
       // Electron process. Spawned as our child, an Electron-based game (e.g.
@@ -511,7 +515,7 @@ function buildLaunchDeps(): LaunchDeps {
       }
     },
 
-    chmodExec: async path => { if (process.platform !== 'win32') await chmod(path, 0o755) },
+    chmodExec: path => ensureExecutable(path),
 
     hideShell,
     showShell,
@@ -1096,7 +1100,9 @@ app.whenReady().then(async () => {
   createWindow()
 
   // Initialise the launcher after the window exists.
-  launcher = new Launcher(buildLaunchDeps())
+  const sessionData = new SessionDataStore(join(app.getPath('userData'), 'session-data'))
+  sessionData.sweep()
+  launcher = new Launcher(buildLaunchDeps(sessionData))
 
   // Controller-based force-back for native games: reads gamepad evdev devices
   // in the main process (renderer/web-preload polling is unavailable once a
