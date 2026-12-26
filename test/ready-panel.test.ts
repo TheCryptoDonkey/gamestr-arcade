@@ -2,7 +2,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Game } from '../src/shared/types'
+import type { RoomsState } from '../src/renderer/src/public-rooms'
 import { capabilitiesFor, controlsFor, ReadyPanel, readyStatusFor } from '../src/renderer/src/ui/ready-panel'
+
+const rooms = vi.hoisted(() => ({ change: undefined as ((state: RoomsState) => void) | undefined, stop: vi.fn() }))
+vi.mock('../src/renderer/src/public-rooms', () => ({
+  watchRooms: (_source: unknown, onChange: (state: RoomsState) => void) => { rooms.change = onChange; return rooms.stop },
+}))
 
 function game(overrides: Partial<Game> = {}): Game {
   return {
@@ -118,6 +124,83 @@ describe('ReadyPanel', () => {
     for (const run of queued.values()) run()
     expect(cancel).not.toHaveBeenCalled()
     expect((document.getElementById('cabinet') as HTMLElement).inert).toBe(false)
+  })
+
+  describe('public rooms', () => {
+    const publicRooms = { kind: 31234, topic: 'test-public-rooms', relays: ['wss://relay.test'], joinArgs: ['--join'] }
+    const native = () => game({ kind: 'appimage', exec: '/games/test', url: undefined, publicRooms })
+    const join = () => document.querySelector('.ready-join') as HTMLButtonElement
+    const listed = () => [...document.querySelectorAll('.ready-room-list li')].map(li => li.textContent)
+    const room = (arena: string) => ({ arena, mode: 'Free for all', riders: 2, seats: 8, build: '1.2.3' })
+    let onConfirm: ReturnType<typeof vi.fn>, onJoin: ReturnType<typeof vi.fn>, panel: ReadyPanel
+    beforeEach(() => {
+      rooms.change = undefined; rooms.stop.mockClear()
+      onConfirm = vi.fn(); onJoin = vi.fn()
+      panel = new ReadyPanel(document.getElementById('host')!, { onConfirm: onConfirm as (g: Game) => void, onJoin: onJoin as (g: Game) => void })
+    })
+
+    it('starts the game by default and joins only when Join is chosen', () => {
+      const selected = native()
+      panel.open(selected)
+      expect(panel.move(1)).toBe(false)
+      panel.confirm()
+      expect(onConfirm).toHaveBeenCalledWith(selected)
+      expect(onJoin).not.toHaveBeenCalled()
+
+      panel.open(selected)
+      expect(panel.move(-1)).toBe(true)
+      expect(document.activeElement).toBe(join())
+      rooms.change!({ status: 'live', rooms: [room('Late arrival')] })
+      expect(document.activeElement).toBe(join())
+      panel.confirm()
+      expect(onJoin).toHaveBeenCalledWith(selected)
+      expect(onConfirm).toHaveBeenCalledOnce()
+
+      panel.open(selected) // the last choice is not remembered
+      panel.confirm()
+      expect(onConfirm).toHaveBeenCalledTimes(2)
+    })
+
+    it('keeps a choice made before the opening focus arrives', () => {
+      vi.useFakeTimers()
+      try {
+        panel.open(native())
+        panel.move(-1)
+        vi.runAllTimers()
+        expect(document.activeElement).toBe(join())
+        panel.confirm()
+        expect(onJoin).toHaveBeenCalledOnce()
+        expect(onConfirm).not.toHaveBeenCalled()
+      } finally { vi.useRealTimers() }
+    })
+
+    it('says what it knows about the list', () => {
+      panel.open(native())
+      rooms.change!({ status: 'connecting', rooms: [] })
+      expect(listed()).toEqual(['LOOKING FOR ROOMS…'])
+      rooms.change!({ status: 'live', rooms: [] })
+      expect(listed()).toEqual(['NONE LISTED RIGHT NOW'])
+      rooms.change!({ status: 'offline', rooms: [] })
+      expect(listed()).toEqual(['CANNOT REACH THE ROOM LIST'])
+      rooms.change!({ status: 'live', rooms: ['<b>One</b>', 'Two', 'Three', 'Four', 'Five'].map(room) })
+      expect(listed()).toEqual([
+        '<b>One</b> · 2/8Free for all · 1.2.3', 'Two · 2/8Free for all · 1.2.3', 'Three · 2/8Free for all · 1.2.3',
+      ])
+      expect(document.querySelector('.ready-rooms h3')?.textContent).toBe('PUBLIC ROOMS · 5')
+    })
+
+    it('listens only while a panel with rooms is open', () => {
+      panel.open(native())
+      panel.close()
+      expect(rooms.stop).toHaveBeenCalledOnce()
+      rooms.change = undefined
+      panel.open(game())
+      expect(rooms.change).toBeUndefined()
+      expect(join().hidden).toBe(true)
+      expect(panel.move(-1)).toBe(false)
+      panel.open({ ...native(), available: false })
+      expect(join().hidden).toBe(true)
+    })
   })
 
   it('never confirms a blocked game', () => {

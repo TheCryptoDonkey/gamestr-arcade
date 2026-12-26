@@ -10,6 +10,7 @@ import type {
   GameInputAdapter,
   GameNetworkMode,
   GameRewardRules,
+  GameRooms,
 } from '../shared/types'
 
 const APPIMAGE_RE = /\.AppImage$/i
@@ -87,6 +88,18 @@ function controllerContract(value: unknown, definition: unknown, kind: Game['kin
     }
   }
   return result
+}
+
+function publicRooms(value: unknown): GameRooms | undefined {
+  if (typeof value !== 'object' || !value) return undefined
+  const { kind, topic, relays, joinArgs } = value as Record<string, unknown>
+  const strings = (list: unknown, max: number): list is string[] =>
+    Array.isArray(list) && list.length > 0 && list.length <= max && list.every(item => typeof item === 'string' && item)
+  if (!Number.isInteger(kind) || (kind as number) < 30000 || (kind as number) > 39999
+    || typeof topic !== 'string' || !topic || topic.length > 64
+    || !strings(relays, 8) || !strings(joinArgs, 32)
+    || !relays.every(url => /^(wss:\/\/|ws:\/\/(localhost|127\.0\.0\.1)[:/])/.test(url) && URL.canParse(url))) return undefined
+  return { kind: kind as number, topic, relays: [...new Set(relays)], joinArgs }
 }
 
 function networkMode(value: unknown, kind: Game['kind']): GameNetworkMode {
@@ -242,6 +255,7 @@ export async function buildGame(
     sessionData: sessionEnv !== undefined && sessionEnvValid
       ? { env: sessionEnv, seed: (await exists(sessionSeed)) ? sessionSeed : undefined }
       : undefined,
+    publicRooms: launch.kind === 'appimage' ? publicRooms(meta?.publicRooms) : undefined,
     gameId,
     tHints: meta?.tHints,
     // `textLogo: true` opts out of icon art entirely so the shell renders its neon

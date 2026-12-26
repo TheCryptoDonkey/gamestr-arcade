@@ -880,7 +880,7 @@ app.whenReady().then(async () => {
   })
 
   let preparingLaunch = false
-  ipcMain.handle('game:launch', async (event, id: string): Promise<boolean> => {
+  ipcMain.handle('game:launch', async (event, id: string, join: unknown): Promise<boolean> => {
     requireShell(event)
     if (preparingLaunch || launcher.isRunning) return false
     preparingLaunch = true
@@ -903,6 +903,7 @@ app.whenReady().then(async () => {
         const args = executable === game.exec ? game.args : undefined
         game = { ...game, exec: executable, args, cabinetInstall: 'installed' }
       }
+      if (join === true && game.publicRooms) game = { ...game, args: game.publicRooms.joinArgs }
       game = withBoothMode(game, kioskMode)
       game = withProofOfPlayGraphics(game)
       console.log(`[arcade] launching "${game.name}" (${game.kind})`)

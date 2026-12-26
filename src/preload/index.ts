@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('arcade', {
   gamepadDiagnostics: gamepadDiagnosticsEnabled(process.env.ARCADE_GAMEPAD_DIAGNOSTICS),
   getConfig: () => ipcRenderer.invoke('config:get'),
   listGames: () => ipcRenderer.invoke('games:list'),
-  launch: (id: string) => ipcRenderer.invoke('game:launch', id),
+  launch: (id: string, join = false) => ipcRenderer.invoke('game:launch', id, join),
   install: (id: string) => ipcRenderer.invoke('game:install', id),
   localGames: () => ipcRenderer.invoke('games:local-settings'),
   downloadPallasite: () => ipcRenderer.invoke('game:download-pallasite'),

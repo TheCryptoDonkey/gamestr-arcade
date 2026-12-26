@@ -256,6 +256,31 @@ A native game with a Joystick pipe reader can be played from a paired phone. Set
 `controller.phoneProtocol` to `joystick-pipe-v1`. See
 [native games](docs/phone-controller.md#native-games).
 
+#### Public rooms
+
+A native game whose hosts list public rooms on Nostr can show them before
+launch. Add `publicRooms` to its manifest:
+
+```jsonc
+"publicRooms": {
+  "kind": 31234,                          // the listing's addressable event kind
+  "topic": "my-game-public-rooms",        // the listing's `t` tag
+  "relays": ["wss://relay.example.com"],  // where the game lists its rooms
+  "joinArgs": ["--join"]                  // opens the join page; replaces `args`
+}
+```
+
+The Ready to Play panel then lists the fullest rooms and offers **Join a room**
+beside **Start game**. Joining opens the game with `joinArgs`. The player picks
+the room there, so the game still handles sign-in, versions and full rooms. The
+arcade connects to these relays only while the panel is open. It passes nothing
+from a listing to the game.
+
+A listing needs the tags `d`, `t`, `expiration`, `status` (`open` or `closed`),
+`arena`, `mode`, `seats` (taken, then total) and `build`. It counts for at most
+90 seconds, so a host must refresh it. Anyone can publish a listing, so treat
+the list as unverified.
+
 #### Player data on a shared cabinet
 
 A native game normally keeps its settings and any sign-in between launches, so

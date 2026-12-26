@@ -13,7 +13,8 @@ declare global {
       readonly gamepadDiagnostics: boolean
       getConfig(): Promise<ArcadeConfig>
       listGames(): Promise<Game[]>
-      launch(id: string): Promise<boolean>
+      /** `join` opens the game's join page, when its manifest has one. */
+      launch(id: string, join?: boolean): Promise<boolean>
       install(id: string): Promise<Game>
       localGames(): Promise<LocalGameSettings>
       downloadPallasite(): Promise<Game[]>

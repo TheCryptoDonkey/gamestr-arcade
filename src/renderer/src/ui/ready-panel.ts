@@ -6,9 +6,15 @@
  */
 
 import type { Game, GameInputMode } from '../../../shared/types'
+import { watchRooms, type RoomsState } from '../public-rooms'
+
+/** Rooms listed on the panel. The game's own page shows the rest. */
+const SHOWN_ROOMS = 3
 
 export interface ReadyPanelOptions {
   onConfirm: (game: Game) => void
+  /** Open the game on its join page. */
+  onJoin?: (game: Game) => void
   onInstall?: (game: Game) => Promise<void>
   onCancel?: () => void
 }
@@ -103,6 +109,11 @@ export class ReadyPanel {
   private readonly factsEl: HTMLElement
   private readonly controlsEl: HTMLElement
   private readonly capabilitiesEl: HTMLElement
+  private readonly gridEl: HTMLElement
+  private readonly roomsEl: HTMLElement
+  private readonly roomListEl: HTMLElement
+  private readonly roomCountEl: HTMLElement
+  private readonly joinBtn: HTMLButtonElement
   private readonly startBtn: HTMLButtonElement
   private readonly cancelBtn: HTMLButtonElement
   private readonly opts: ReadyPanelOptions
@@ -112,6 +123,9 @@ export class ReadyPanel {
   private _open = false
   private installing = false
   private focusTimer: number | null = null
+  /** The action the controller's A button takes. */
+  private selected: HTMLButtonElement
+  private stopRooms: (() => void) | null = null
 
   constructor(host: HTMLElement, opts: ReadyPanelOptions) {
     this.opts = opts
@@ -146,9 +160,15 @@ export class ReadyPanel {
             <h3>REQUESTED ACCESS</h3>
             <ul class="ready-capabilities"></ul>
           </section>
+          <section class="ready-block ready-rooms" hidden>
+            <h3>PUBLIC ROOMS<span class="ready-room-count"></span></h3>
+            <ul class="ready-room-list" aria-live="polite"></ul>
+            <p class="ready-rooms-note">You may need to sign in or update.</p>
+          </section>
         </div>
         <footer class="ready-actions">
           <button class="ready-cancel" type="button">Ⓑ / ESC&nbsp;&nbsp;BACK</button>
+          <button class="ready-join" type="button" hidden><span class="ready-a">Ⓐ</span> <span>JOIN A ROOM</span></button>
           <button class="ready-start" type="button"><span class="ready-a">Ⓐ</span> <span class="ready-action-label">START GAME</span></button>
         </footer>
       </section>
@@ -163,10 +183,20 @@ export class ReadyPanel {
     this.factsEl = this.overlay.querySelector('.ready-facts') as HTMLElement
     this.controlsEl = this.overlay.querySelector('.ready-controls') as HTMLElement
     this.capabilitiesEl = this.overlay.querySelector('.ready-capabilities') as HTMLElement
+    this.gridEl = this.overlay.querySelector('.ready-grid') as HTMLElement
+    this.roomsEl = this.overlay.querySelector('.ready-rooms') as HTMLElement
+    this.roomListEl = this.overlay.querySelector('.ready-room-list') as HTMLElement
+    this.roomCountEl = this.overlay.querySelector('.ready-room-count') as HTMLElement
+    this.joinBtn = this.overlay.querySelector('.ready-join') as HTMLButtonElement
     this.startBtn = this.overlay.querySelector('.ready-start') as HTMLButtonElement
     this.cancelBtn = this.overlay.querySelector('.ready-cancel') as HTMLButtonElement
 
-    this.startBtn.addEventListener('click', () => this.confirm())
+    this.selected = this.startBtn
+
+    for (const button of [this.joinBtn, this.startBtn]) {
+      button.addEventListener('focus', () => this.select(button))
+      button.addEventListener('click', () => { this.select(button); this.confirm() })
+    }
     this.cancelBtn.addEventListener('click', () => this.close(true))
     this.overlay.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
@@ -175,7 +205,7 @@ export class ReadyPanel {
         return
       }
       if (event.key !== 'Tab') return
-      const focusable = [this.cancelBtn, this.startBtn].filter(button => !button.disabled)
+      const focusable = [this.cancelBtn, this.joinBtn, this.startBtn].filter(button => !button.disabled && !button.hidden)
       if (!focusable.length) return
       const first = focusable[0]
       const last = focusable[focusable.length - 1]
@@ -212,6 +242,14 @@ export class ReadyPanel {
     this.setAction(game.cabinetInstall === 'available' ? 'INSTALL ON THIS ARCADE' : game.playOnActivate ? 'PLAY NOW' : 'START GAME')
     this.startBtn.disabled = status.tone === 'blocked'
 
+    const joinable = !!game.publicRooms && !!this.opts.onJoin && status.tone !== 'blocked' && game.cabinetInstall !== 'available'
+    this.joinBtn.hidden = !joinable
+    this.roomsEl.hidden = !joinable
+    this.gridEl.classList.toggle('has-rooms', joinable)
+    this.select(this.startBtn)
+    this.stopRooms?.()
+    this.stopRooms = joinable ? watchRooms(game.publicRooms!, state => this.renderRooms(state)) : null
+
     const facts = [
       playerLabel(game),
       game.sessionMinutes ? `~${game.sessionMinutes} MIN` : undefined,
@@ -245,8 +283,22 @@ export class ReadyPanel {
       void this.install(game)
       return
     }
+    const join = this.selected === this.joinBtn && !this.joinBtn.hidden
     this.close(false)
-    this.opts.onConfirm(game)
+    if (join) this.opts.onJoin!(game)
+    else this.opts.onConfirm(game)
+  }
+
+  /** Step between the actions. Returns false when there is only one. */
+  move(delta: 1 | -1): boolean {
+    if (!this._open || this.joinBtn.hidden) return false
+    const next = delta < 0 ? this.joinBtn : this.startBtn
+    if (next === this.selected) return false
+    // The focus queued by open() would put the selection back on Start.
+    this.cancelPendingFocus()
+    next.focus()
+    this.select(next)
+    return true
   }
 
   close(notify = true): void {
@@ -254,6 +306,8 @@ export class ReadyPanel {
     this.cancelPendingFocus()
     if (!this._open) return
     this._open = false
+    this.stopRooms?.()
+    this.stopRooms = null
     this.overlay.classList.remove('is-open')
     this.overlay.setAttribute('aria-hidden', 'true')
     this.overlay.inert = true
@@ -263,6 +317,31 @@ export class ReadyPanel {
     if (this.previousFocus?.isConnected && !this.previousFocus.closest('[inert]')) this.previousFocus.focus()
     this.previousFocus = null
     if (notify) this.opts.onCancel?.()
+  }
+
+  private select(button: HTMLButtonElement): void {
+    this.selected = button
+    for (const each of [this.joinBtn, this.startBtn]) each.classList.toggle('is-selected', each === button)
+  }
+
+  private renderRooms({ status, rooms }: RoomsState): void {
+    const lines = rooms.slice(0, SHOWN_ROOMS).map(room => {
+      const li = document.createElement('li')
+      const title = document.createElement('strong')
+      title.textContent = `${room.arena} · ${room.riders}/${room.seats}`
+      const detail = document.createElement('span')
+      detail.textContent = `${room.mode} · ${room.build}`
+      li.append(title, detail)
+      return li
+    })
+    if (!rooms.length) {
+      const li = document.createElement('li')
+      li.textContent = status === 'live' ? 'NONE LISTED RIGHT NOW'
+        : status === 'connecting' ? 'LOOKING FOR ROOMS…' : 'CANNOT REACH THE ROOM LIST'
+      lines.push(li)
+    }
+    this.roomCountEl.textContent = rooms.length ? ` · ${rooms.length}` : ''
+    this.roomListEl.replaceChildren(...lines)
   }
 
   private setAction(label: string): void {
