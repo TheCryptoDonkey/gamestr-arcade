@@ -159,6 +159,11 @@
   margin-top: clamp(1.4rem, 3vh, 2.2rem);
 }
 
+.ready-grid.has-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.ready-block[hidden],
+.ready-actions button[hidden] { display: none; }
+
 .ready-block {
   min-height: 9rem;
   padding: 1.2rem 1.3rem;
@@ -199,6 +204,20 @@
   color: var(--accent, #7cf3ff);
 }
 
+/* Tall enough for a full list, so a room arriving never moves the buttons. */
+.ready-room-list { height: 7rem; overflow: hidden; align-content: start; }
+
+.ready-block .ready-room-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ready-room-list strong { color: #eaf6ff; font-weight: 600; }
+.ready-room-list span { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 0.7rem; opacity: 0.75; }
+
+.ready-rooms-note {
+  margin: 0.6rem 0 0;
+  color: rgba(192, 212, 232, 0.62);
+  font-family: var(--mono, monospace);
+  font-size: 0.68rem;
+}
+
 .ready-actions {
   margin-top: clamp(1.5rem, 3vh, 2.4rem);
   padding-top: 1.25rem;
@@ -222,17 +241,31 @@
   background: rgba(126, 138, 166, 0.06);
 }
 
-.ready-start {
+.ready-start,
+.ready-join {
   display: inline-flex;
   align-items: center;
   gap: 0.7rem;
+  color: #eaf6ff;
+  border: 1px solid color-mix(in srgb, var(--accent, #7cf3ff) 62%, transparent);
+  background: color-mix(in srgb, var(--accent, #7cf3ff) 10%, transparent);
+}
+
+.ready-join { margin-left: auto; }
+
+/* The A button acts on the selected action, so only that one is filled and marked. */
+.ready-start:not(.is-selected) .ready-a,
+.ready-join:not(.is-selected) .ready-a { visibility: hidden; }
+
+.ready-start.is-selected,
+.ready-join.is-selected {
   color: #030711;
   border: 1px solid var(--accent, #7cf3ff);
   background: var(--accent, #7cf3ff);
   box-shadow: 0 0 30px color-mix(in srgb, var(--accent, #7cf3ff) 42%, transparent);
 }
 
-.ready-start:disabled {
+.ready-start.is-selected:disabled {
   color: rgba(215, 225, 235, 0.42);
   border-color: rgba(126, 138, 166, 0.2);
   background: rgba(126, 138, 166, 0.08);
@@ -251,7 +284,9 @@
   .ready-panel { max-height: 94vh; padding: 1.25rem; }
   .ready-title-row { align-items: flex-start; flex-direction: column; }
   .ready-name { font-size: clamp(2rem, 12vw, 3.2rem); }
-  .ready-grid { grid-template-columns: 1fr; }
+  .ready-grid,
+  .ready-grid.has-rooms { grid-template-columns: 1fr; }
+  .ready-join { margin-left: 0; }
   .ready-actions { align-items: stretch; flex-direction: column-reverse; }
   .ready-actions button { width: 100%; justify-content: center; }
 }

@@ -377,6 +377,48 @@
       "type": "string",
       "pattern": "^[A-Z][A-Z0-9_]{0,55}_DATA_DIR$"
     },
+    "publicRooms": {
+      "type": "object",
+      "required": [
+        "kind",
+        "topic",
+        "relays",
+        "joinArgs"
+      ],
+      "properties": {
+        "kind": {
+          "type": "integer",
+          "minimum": 30000,
+          "maximum": 39999
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "relays": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^(wss://|ws://(localhost|127\\.0\\.0\\.1)[:/])"
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "joinArgs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "maxItems": 32
+        }
+      },
+      "additionalProperties": false
+    },
     "gameId": {
       "type": "string",
       "minLength": 1,
@@ -714,6 +756,11 @@
   },
   "then": {
     "required": [
+      "exec"
+    ]
+  },
+  "dependentRequired": {
+    "publicRooms": [
       "exec"
     ]
   },
