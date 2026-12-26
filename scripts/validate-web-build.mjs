@@ -72,6 +72,16 @@ for (const definition of definitions) {
   if (definition.livePhone !== Boolean(live?.phoneController)) fail(`${definition.slug} review must preserve the live compatibility status`)
 }
 
+const cabinetHtml = await read('cabinet/index.html').catch(() => null)
+if (cabinetHtml !== null) {
+  if (editionKey !== 'gamestr') fail('the web cabinet belongs to the gamestr edition only')
+  if (!cabinetHtml.includes('noindex')) fail('the web cabinet must stay out of search engines')
+  if (!cabinetHtml.includes("script-src 'self'") || /<script\b(?![^>]*\bsrc=)[^>]*>/i.test(cabinetHtml)) fail('the web cabinet must use external scripts under strict CSP')
+  if (html.includes('/cabinet')) fail('public pages must not link to the web cabinet')
+  const config = await read('cabinet/config.json').then(JSON.parse)
+  if ('webln' in config || 'donation' in config) fail('the web cabinet must not carry payment settings')
+}
+
 const assetFiles = await readdir(new URL('assets/', root))
 const initialScripts = new Set(Array.from(html.matchAll(/\b(?:src|href)="\/assets\/([^"?]+\.js)(?:\?[^\"]*)?"/g), match => match[1]))
 if (initialScripts.size === 0) fail('initial JavaScript entry is missing')

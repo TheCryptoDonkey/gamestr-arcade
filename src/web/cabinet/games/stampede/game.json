@@ -1,0 +1,61 @@
+{
+  "manifestVersion": 2,
+  "name": "Stampede",
+  "tagline": "Laser-eyed ostrich racing",
+  "gameId": "stampede",
+  "genres": [
+    "arcade",
+    "racing"
+  ],
+  "exec": "/usr/bin/stampede",
+  "args": [
+    "--screen",
+    "home"
+  ],
+  "inputModes": [
+    "keyboard",
+    "pointer"
+  ],
+  "controller": {
+    "adapter": "native",
+    "phoneProtocol": "joystick-pipe-v1",
+    "profile": {
+      "name": "Stampede",
+      "version": 1,
+      "slots": {
+        "joyL": {
+          "mode": "xy",
+          "label": "STEER"
+        },
+        "A": {
+          "label": "JUMP"
+        },
+        "B": {
+          "label": "DRIFT"
+        },
+        "X": {
+          "label": "USE"
+        },
+        "Y": {
+          "label": "ACTION"
+        },
+        "L1": {
+          "label": "LOOK BACK"
+        },
+        "R1": {
+          "label": "CAMERA"
+        }
+      }
+    }
+  },
+  "controlHints": [
+    "ARROWS = STEER",
+    "SPACE = JUMP",
+    "K = USE ITEM"
+  ],
+  "players": {
+    "min": 1,
+    "max": 8
+  },
+  "network": "optional"
+}

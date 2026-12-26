@@ -132,6 +132,26 @@ headers. The clone is currently hosted at
 `GAMESTR_WEB_ORIGIN` may set a future project-owned domain at build time; no
 deployment code modifies or depends on the upstream `gamestr.io` DNS zone.
 
+### Web cabinet
+
+`/cabinet/` runs the arcade cabinet's own screen in a web page, for trying it
+without a cabinet. `src/web/cabinet/` stands in for the desktop side, so the page
+runs the same `src/renderer` code. It is a separate build into `dist-web/cabinet/`.
+Public pages do not link to it and search engines are told not to list it.
+
+```sh
+npm run dev:web             # then open http://127.0.0.1:4174/cabinet/
+npm run build:web:cabinet   # after npm run build:web
+```
+
+- **As on a cabinet:** menus, controllers, phone pairing, player sign-in, scores and public rooms.
+- **Games:** only games built on [Fray](https://github.com/forgesworn/fray), listed in `src/web/cabinet/games/`. They are native, so they cannot run in a page. A test screen opens instead. It shows the phone and controller input, and the command the arcade would run.
+- **Your own tiles:** choose Test cabinet, then add a `game.json` for a native game. It is kept in that browser and not uploaded.
+
+The hosted phone relay accepts game screens only from the owner's own sites, so a
+phone cannot pair with a copy running on your own machine. `scripts/deploy-web.sh`
+includes the cabinet only when `GAMESTR_WEB_CABINET=1` is set.
+
 ### 600 Billion edition
 
 The 600 Billion arcade is a build-time edition of this web app, not a fork. It

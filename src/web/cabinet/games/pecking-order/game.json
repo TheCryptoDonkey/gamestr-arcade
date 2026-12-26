@@ -1,0 +1,71 @@
+{
+  "manifestVersion": 2,
+  "name": "Pecking Order",
+  "tagline": "Bird-riding arena shooter, up to four on one screen",
+  "gameId": "pecking-order",
+  "genres": [
+    "arcade",
+    "shooter"
+  ],
+  "exec": "/usr/games/pecking-order",
+  "args": [
+    "--ride"
+  ],
+  "sessionDataEnv": "PECK_DATA_DIR",
+  "inputModes": [
+    "gamepad",
+    "keyboard"
+  ],
+  "controller": {
+    "adapter": "native",
+    "phoneProtocol": "joystick-pipe-v1",
+    "profile": {
+      "name": "Pecking Order",
+      "version": 1,
+      "slots": {
+        "joyL": {
+          "mode": "xy",
+          "label": "MOVE"
+        },
+        "joyR": {
+          "mode": "xy",
+          "label": "AIM"
+        },
+        "R1": {
+          "label": "ACTION"
+        },
+        "R2": {
+          "label": "PECK"
+        },
+        "L1": {
+          "label": "JUMP"
+        },
+        "L2": {
+          "label": "SLIDE"
+        }
+      }
+    }
+  },
+  "controlHints": [
+    "LEFT STICK = RIDE",
+    "RIGHT STICK = AIM",
+    "Y ON A SECOND PAD = JOIN"
+  ],
+  "players": {
+    "min": 1,
+    "max": 4
+  },
+  "network": "optional",
+  "publicRooms": {
+    "kind": 30912,
+    "topic": "pecking-order-public-rooms",
+    "relays": [
+      "wss://relay.primal.net",
+      "wss://relay.nostrcheck.me",
+      "wss://relay.ditto.pub"
+    ],
+    "joinArgs": [
+      "--join"
+    ]
+  }
+}
