@@ -10,10 +10,9 @@ import {isControllerSpec} from '@forgesworn/joystick-protocol'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, net, protocol, session as electronSession, WebContentsView } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { spawn as nodeSpawn, spawnSync } from 'node:child_process'
+import { spawn as nodeSpawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { is } from '@electron-toolkit/utils'
 import { NostrWebLNProvider } from '@getalby/sdk'
@@ -25,6 +24,8 @@ import proofOfPlayManifest from '../../resources/btc-proof-of-play.game.json'
 import { buildGamesList, buildLinkedGame, isPathAllowed, mediaUrlToPath, playerVisibleGames, MEDIA_SCHEME } from './games'
 import { withBoothMode } from './booth-mode'
 import { ensureExecutable } from './executable'
+import { spawnNative } from './native-spawn'
+import { PhonePipe } from './phone-pipe'
 import { SessionDataStore } from './session-data'
 import { fetchGamestrCatalogue } from './gamestr-catalogue'
 import type { CatalogueDeps } from './gamestr-catalogue'
@@ -200,6 +201,8 @@ interface ActiveWebSession {
 
 let activeWebSession: ActiveWebSession | null = null
 let phoneSnapshot: PhoneSnapshot = neutralPhone()
+/** Carries phone input to the running native game, when its manifest asks for it. */
+let phonePipe: PhonePipe | null = null
 let cabinetPlayer: SignetSession | null = null
 const conferencePlayer = new ConferencePlayer({
   appName: 'Gamestr Arcade', origin: webEditions.gamestr.defaultOrigin,
@@ -231,6 +234,13 @@ function wireGamepadConsole(wc: WebContents, tag: string): void {
       console.log(`[arcade][${tag}] ${message}`)
     }
   })
+}
+
+function setPhoneSnapshot(snapshot: PhoneSnapshot): void {
+  phoneSnapshot = snapshot
+  phonePipe?.update(snapshot)
+  const view = activeWebSession?.view
+  if (view && !view.webContents.isDestroyed()) view.webContents.send('arcade:phone-input', snapshot)
 }
 
 /** Tear down the current untrusted renderer and every launch-scoped authority. */
@@ -397,122 +407,28 @@ function requireWebSession(event: IpcMainInvokeEvent): ActiveWebSession {
   return session
 }
 
-/** Transient systemd unit name for the currently-running native game (one at a time). */
-const GAME_UNIT = 'gamestr-arcade-game'
-
 /** How long a web game may load before the view is revealed regardless. */
 const WEB_REVEAL_SAFETY_MS = 45_000
-
-/** Resolve a system binary to an absolute path. The electron main launched from a
- *  FUSE-mounted AppImage can inherit an EMPTY $PATH, so `spawn('systemd-run', …)`
- *  fails ENOENT. Fall back to the bare name if it's not in the usual dirs. */
-function findBin(name: string): string {
-  for (const dir of ['/usr/bin', '/bin', '/usr/local/bin', '/sbin', '/usr/sbin']) {
-    if (existsSync(`${dir}/${name}`)) return `${dir}/${name}`
-  }
-  return name
-}
-const SYSTEMD_RUN = findBin('systemd-run')
-const SYSTEMCTL = findBin('systemctl')
-
-/** Env for systemd-run / systemctl --user. The electron main from a FUSE-mounted
- *  AppImage may have no XDG_RUNTIME_DIR (needed to reach the user bus) and no PATH
- *  - derive sane values so `--user` works regardless of how we were launched. */
-function systemdEnv(): NodeJS.ProcessEnv {
-  const uid = typeof process.getuid === 'function' ? process.getuid() : 1000
-  return {
-    ...process.env,
-    XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || `/run/user/${uid}`,
-    PATH: process.env.PATH || '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-  }
-}
-
-let _hasSystemdRun: boolean | undefined
-/** True when native games should launch via `systemd-run --user` (Linux + systemd present). */
-function hasSystemdRun(): boolean {
-  if (_hasSystemdRun === undefined) {
-    try {
-      _hasSystemdRun =
-        process.platform === 'linux' &&
-        spawnSync(SYSTEMD_RUN, ['--version'], { stdio: 'ignore', env: systemdEnv() }).status === 0
-    } catch {
-      _hasSystemdRun = false
-    }
-  }
-  return _hasSystemdRun
-}
 
 /** Build the real `LaunchDeps` for production use. */
 function buildLaunchDeps(sessionData: SessionDataStore): LaunchDeps {
   return {
     openSessionData: data => sessionData.open(data),
 
-    spawn(exec, args = [], extraEnv = {}) {
-      // Launch native games via the systemd USER MANAGER, not as a child of this
-      // Electron process. Spawned as our child, an Electron-based game (e.g.
-      // Pallasite) cannot start its own Chromium subprocesses - controller-ws,
-      // zygote, GPU and the network service all fail ("GPU process isn't usable",
-      // "Failed to send … to zygote"). The manager gives the game its own clean
-      // session/cgroup, where it launches normally. A plain (non-detached) spawn is
-      // the fallback when systemd-run isn't available (non-systemd hosts / dev).
-      const useUnit = hasSystemdRun()
-      const env = systemdEnv()
-      // AppImage games (e.g. Pallasite) run from a FUSE squashfs mount by default.
-      // Under the transient unit that mount becomes unusable when Electron's
-      // network-service child re-execs `/proc/self/exe`, faulting the mmap'd
-      // squashfs → SIGBUS core dump (confirmed via coredumpctl: the crashed process
-      // was `/tmp/.mount_Pallas*/pallasite-desktop`). APPIMAGE_EXTRACT_AND_RUN makes
-      // the AppImage extract to real files and run those - no FUSE mount to lose, and
-      // `/proc/self/exe` re-exec works. The unit inherits the systemd *manager* env,
-      // not ours, so it must be injected with `--setenv`, not via the `env` below.
-      let child: ReturnType<typeof nodeSpawn>
-      if (useUnit) {
-        // Clear any leftover unit from a prior game before reusing the name.
-        try { spawnSync(SYSTEMCTL, ['--user', 'stop', GAME_UNIT], { stdio: 'ignore', env }) } catch { /* ignore */ }
-        try { spawnSync(SYSTEMCTL, ['--user', 'reset-failed', GAME_UNIT], { stdio: 'ignore', env }) } catch { /* ignore */ }
-        // --wait keeps systemd-run (our tracked child) alive until the game exits,
-        // so onExit fires at the right time; --collect garbage-collects the unit.
-        child = nodeSpawn(
-          SYSTEMD_RUN,
-          [
-            '--user', '--wait', '--collect', '--quiet', '--setenv=APPIMAGE_EXTRACT_AND_RUN=1',
-            ...Object.entries(extraEnv).map(([key, value]) => `--setenv=${key}=${value}`),
-            '--unit', GAME_UNIT, '--', exec, ...args,
-          ],
-          { detached: false, env },
-        )
-      } else if (process.platform === 'win32') {
-        child = nodeSpawn(exec, args, { cwd: dirname(exec), detached: false, env: { ...process.env, ...extraEnv } })
-      } else {
-        child = nodeSpawn(exec, args, { detached: false, env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: '1', ...extraEnv } })
+    spawn(exec, args, env, phone) {
+      const child = spawnNative(exec, args, env, phone)
+      if (child.stdin) {
+        const pipe = new PhonePipe(child.stdin)
+        const stop = (): void => {
+          pipe.close()
+          if (phonePipe === pipe) phonePipe = null
+        }
+        phonePipe = pipe
+        child.onExit(stop)
+        child.onError(stop)
+        pipe.update(phoneSnapshot)
       }
-      let killTimer: ReturnType<typeof setTimeout> | null = null
-      return {
-        onExit(cb) {
-          child.on('exit', (code) => {
-            if (killTimer !== null) {
-              clearTimeout(killTimer)
-              killTimer = null
-            }
-            cb(code)
-          })
-        },
-        onError(cb) {
-          child.on('error', (err) => cb(err))
-        },
-        kill() {
-          // Stopping the unit is authoritative (it tears down the game's whole
-          // cgroup); also signal systemd-run/the child so it unwinds promptly.
-          if (useUnit) {
-            try { spawnSync(SYSTEMCTL, ['--user', 'stop', GAME_UNIT], { stdio: 'ignore', env: systemdEnv() }) } catch { /* ignore */ }
-          }
-          child.kill('SIGTERM')
-          killTimer = setTimeout(() => {
-            child.kill('SIGKILL')
-            killTimer = null
-          }, 3000)
-        },
-      }
+      return child
     },
 
     chmodExec: path => ensureExecutable(path),
@@ -676,6 +592,8 @@ function createWindow(): void {
 
   win.on('close', destroyWebSession)
   win.on('close', () => conferencePlayer.end())
+  // The shell renderer holds the phone connection, so its crash releases every control.
+  win.webContents.on('render-process-gone', () => setPhoneSnapshot(neutralPhone()))
   win.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) conferencePlayer.end() })
   win.on('closed', () => {
     win = null
@@ -1065,10 +983,7 @@ app.whenReady().then(async () => {
   // validate its narrow shape, and honour the manifest-declared adapter.
   ipcMain.on('arcade:phone-input',(event,value:unknown)=> {
     if(!win || event.sender !== win.webContents) return
-    const snapshot=parsePhoneSnapshot(value);if(!snapshot) return
-    phoneSnapshot=snapshot
-    const view=activeWebSession?.view
-    if(view && !view.webContents.isDestroyed()) view.webContents.send('arcade:phone-input',snapshot)
+    const snapshot=parsePhoneSnapshot(value);if(snapshot) setPhoneSnapshot(snapshot)
   })
   ipcMain.on('arcade:phone-profile',(event,value:unknown)=> {
     const session=activeWebSession
