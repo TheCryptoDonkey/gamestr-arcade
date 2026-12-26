@@ -1,4 +1,5 @@
 import type { Writable } from 'node:stream'
+import { DPAD } from '../shared/gamepad'
 import { neutralPhone, type PhoneSnapshot } from '../shared/phone-input'
 
 /** Tells the game that its standard input carries phone frames. */
@@ -14,12 +15,17 @@ const MAX_QUEUED_BYTES = 384
 
 const RELEASED = Buffer.alloc(6)
 
-/** Four signed axes (left X/Y, right X/Y), the A B X Y L1 R1 L2 R2 bits, then 1 while the phone has control. */
+/**
+ * Four signed axes (left X/Y, right X/Y), the A B X Y L1 R1 L2 R2 bits, then 1 while the phone has control.
+ * Up, down, left and right use the B, X, Y and L1 bits, so a game reads one set or the other.
+ */
 export function phoneFrame(snapshot: PhoneSnapshot): Buffer {
   const frame = Buffer.alloc(6)
   if (!snapshot.connected) return frame
   snapshot.axes.forEach((value, index) => frame.writeInt8(Math.round(value * 127), index))
-  frame[4] = snapshot.buttons.slice(0, 8).reduce((mask, pressed, bit) => mask | (pressed ? 1 << bit : 0), 0)
+  const held = [...snapshot.buttons.slice(0, 8)]
+  snapshot.buttons.slice(DPAD.UP, DPAD.RIGHT + 1).forEach((pressed, index) => { held[index + 1] ||= pressed })
+  frame[4] = held.reduce((mask, pressed, bit) => mask | (pressed ? 1 << bit : 0), 0)
   frame[5] = 1
   return frame
 }

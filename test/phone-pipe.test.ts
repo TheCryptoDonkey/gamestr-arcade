@@ -12,8 +12,14 @@ function phone(axes = [0, 0, 0, 0], pressed: number[] = []): PhoneSnapshot {
 describe('phoneFrame', () => {
   it('matches the byte layout the game reads', () => {
     expect([...phoneFrame(phone([1, -1, 0.5, -0.5], [0, 5, 7]))]).toEqual([127, 129, 64, 193, 0b10100001, 1])
-    expect([...phoneFrame(phone([0, 0, 0, 0], [8, 9, 12, 16]))]).toEqual([0, 0, 0, 0, 0, 1])
+    expect([...phoneFrame(phone([0, 0, 0, 0], [8, 9, 16]))]).toEqual([0, 0, 0, 0, 0, 1])
     expect([...phoneFrame(neutralPhone())]).toEqual(RELEASED)
+  })
+
+  it.each([
+    ['up', [12], 2], ['down', [13], 4], ['left', [14], 8], ['right', [15], 16], ['up and right with A', [12, 15, 0], 19],
+  ])('sends d-pad %s where the game reads it', (_name, pressed, bits) => {
+    expect([...phoneFrame(phone([0, 0, 0, 0], pressed))]).toEqual([0, 0, 0, 0, bits, 1])
   })
 })
 

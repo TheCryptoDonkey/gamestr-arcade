@@ -62,7 +62,7 @@ describe('tiles on the web cabinet', () => {
     expect(FRAY_GAMES.every(game => game.kind === 'appimage' && game.available)).toBe(true)
   })
 
-  it.each(['pecking-order', 'stampede'])('gives %s its phone layout', id => {
+  it.each(['pecking-order', 'stampede', 'cluster-flock'])('gives %s its phone layout', id => {
     const game = FRAY_GAMES.find(each => each.id === id)
     expect(game?.controller).toMatchObject({ phoneProtocol: 'joystick-pipe-v1', profile: { name: game?.name } })
   })

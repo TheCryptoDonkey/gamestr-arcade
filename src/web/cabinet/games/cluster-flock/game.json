@@ -13,7 +13,29 @@
     "pointer"
   ],
   "controller": {
-    "adapter": "native"
+    "adapter": "native",
+    "phoneProtocol": "joystick-pipe-v1",
+    "profile": {
+      "name": "Cluster Flock",
+      "version": 1,
+      "slots": {
+        "dpadU": {
+          "label": "UP"
+        },
+        "dpadD": {
+          "label": "DOWN"
+        },
+        "dpadL": {
+          "label": "LEFT"
+        },
+        "dpadR": {
+          "label": "RIGHT"
+        },
+        "A": {
+          "label": "JUMP"
+        }
+      }
+    }
   },
   "controlHints": [
     "ARROWS = MOVE",
