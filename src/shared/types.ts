@@ -47,7 +47,8 @@ export interface GameControllerCertification {
 export interface GameControllerContract {
   /** Game-owned default controller presentation, from the game definition. */
   profile?: ControllerSpec
-  phoneProtocol?: 'gamestr-controller-v1'
+  /** How the game receives a paired phone: from its web page, or as frames on a native game's standard input. */
+  phoneProtocol?: 'gamestr-controller-v1' | 'joystick-pipe-v1'
   /** Native leaves the Gamepad API alone; other modes add only their named synthetic channels. */
   adapter: GameInputAdapter
   certification?: GameControllerCertification
@@ -82,6 +83,17 @@ export interface GameSessionData {
   seed?: string
 }
 
+/** Where a native game's hosts list their public rooms, and how to open its join page. */
+export interface GameRooms {
+  /** Addressable Nostr event kind of a listing. */
+  kind: number
+  /** The `t` tag every listing carries. */
+  topic: string
+  relays: string[]
+  /** Launch arguments that open the join page. They replace `args`. */
+  joinArgs: string[]
+}
+
 export interface Game {
   id: string            // stable slug (folder or filename)
   name: string
@@ -93,6 +105,8 @@ export interface Game {
   launchEnv?: Record<string, string>
   /** Set when the game must not keep a player's data after they leave. */
   sessionData?: GameSessionData
+  /** Set when a native game has public rooms to show before launch. */
+  publicRooms?: GameRooms
   url?: string          // web url (kind === 'web')
   localSite?: boolean   // true when url points to the local mirror server
   localRoot?: string    // absolute path to the game's site/ dir (set when localSite is true)
@@ -282,4 +296,9 @@ export interface DonationConfig {
   minSessionSeconds?: number
   /** Auto-dismiss after this long (default 30 s). */
   showSeconds?: number
+}
+
+/** Whether a native game reads a paired phone from its standard input. */
+export function takesPhonePipe(game: Game): boolean {
+  return game.kind === 'appimage' && game.controller?.phoneProtocol === 'joystick-pipe-v1'
 }

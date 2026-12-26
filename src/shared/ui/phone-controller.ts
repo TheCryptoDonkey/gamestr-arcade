@@ -27,7 +27,14 @@ export function mountPhoneController(onInput: (snapshot:PhoneSnapshot)=>void,rel
   const close = document.createElement('button');close.type='button';close.textContent='Close';close.onclick=()=>dialog.close()
   const disconnect = document.createElement('button');disconnect.type='button';disconnect.textContent='Disconnect phone'
   dialog.append(title,intro,qrImage,code,status,apps,close,disconnect);document.body.append(dialog)
-  const emit = ()=> {snapshot=input.snapshot(performance.now());const json=JSON.stringify(snapshot);if(json!==previous){previous=json;onInput(snapshot)}}
+  let sentAt = 0
+  const emit = (received=false)=> {
+    const now=performance.now();snapshot=input.snapshot(now)
+    const json=JSON.stringify(snapshot)
+    // Repeat an unchanged held stick while the phone still sends it, so the receiver can tell it from a lost phone.
+    if(json===previous && !(received && now-sentAt>=250))return
+    previous=json;sentAt=now;onInput(snapshot)
+  }
   const reset = (connected:boolean)=> {paired=connected;input.reset(connected);emit();opener.textContent=connected ? 'Phone connected' : 'Pair phone'}
   const leave = ()=> {host?.close();host=null;reset(false);status.textContent='Disconnected';code.textContent='';qrImage.removeAttribute('src')}
   disconnect.onclick=leave
@@ -44,7 +51,7 @@ export function mountPhoneController(onInput: (snapshot:PhoneSnapshot)=>void,rel
       const pairingUrl=pairing.href
       const url=new URL(pairingUrl);url.pathname='/get.html';apps.href=url.href
       status.textContent='Connecting to controller service…'
-      host.onInput(frame=> {input.input(frame.k,frame.v,performance.now());emit()})
+      host.onInput(frame=> {input.input(frame.k,frame.v,performance.now());emit(true)})
       host.onStatus(state=> {
         reset(state.kind==='paired');status.textContent=state.kind==='paired' ? 'Phone connected · ready to play' : state.kind==='waiting' ? 'Scan the QR or enter this code in Joystick' : state.kind==='reconnecting' ? 'Reconnecting · controls released' : state.kind==='closed' ? 'Controller service unavailable · retry pairing' : 'Connecting…'
         if(state.kind==='paired') dialog.close()
@@ -58,7 +65,7 @@ export function mountPhoneController(onInput: (snapshot:PhoneSnapshot)=>void,rel
     }
     if(!dialog.open && !paired)dialog.showModal()
   }
-  const timer=window.setInterval(emit,50)
+  const timer=window.setInterval(()=>emit(),50)
   window.addEventListener('pagehide',leave)
   return {get paired(){return paired},get snapshot(){return snapshot},setSpec(next){if(!isControllerSpec(next))return;spec=next;input.setSpec(next);host?.setSpec(next);emit()},disconnect:leave,dispose(){window.clearInterval(timer);window.removeEventListener('pagehide',leave);leave();opener.remove();dialog.remove()}}
 }

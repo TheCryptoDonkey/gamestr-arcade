@@ -51,6 +51,7 @@ interface FakeDepsState {
   chmodPaths: string[]
   spawnedExecs: string[]
   spawnedEnv?: Record<string, string>
+  spawnedPhone?: boolean
   sessionsOpened: number
   sessionsDisposed: number
   killCount: number
@@ -89,9 +90,10 @@ function makeFakeDeps(): { deps: LaunchDeps; state: FakeDepsState } {
   }
 
   const deps: LaunchDeps = {
-    spawn: (exec, _args, env) => {
+    spawn: (exec, _args, env, phone) => {
       state.spawnedExecs.push(exec)
       state.spawnedEnv = env
+      state.spawnedPhone = phone
       return spawnHandle
     },
     openSessionData: data => {
@@ -132,6 +134,17 @@ describe('Launcher - native AppImage', () => {
     new Launcher(deps).launch({ ...makeNativeGame(), launchEnv: { PALLASITE_BOOT_QUERY: 'p1&fullfx=1' } })
     await Promise.resolve()
     expect(state.spawnedEnv).toEqual({ PALLASITE_BOOT_QUERY: 'p1&fullfx=1' })
+  })
+
+  it('sends phone input only to a native game that asks for it', async () => {
+    for (const [phoneProtocol, expected] of [
+      ['joystick-pipe-v1', true], ['gamestr-controller-v1', false], [undefined, false],
+    ] as const) {
+      const { deps, state } = makeFakeDeps()
+      new Launcher(deps).launch(makeNativeGame({ controller: { adapter: 'native', phoneProtocol } }))
+      await Promise.resolve()
+      expect(state.spawnedPhone).toBe(expected)
+    }
   })
 
   describe('session data', () => {
@@ -483,6 +496,29 @@ describe('Launcher - forceBack()', () => {
 // A native game (e.g. Pallasite SIGTRAP) that exits abnormally within seconds of
 // launch must NOT be relaunchable on the next button press - otherwise a held A
 // loops launcher↔crash and strands the operator at a flickering white screen.
+
+describe('Launcher - quit()', () => {
+  it('stops a native game and clears its session without touching the window', async () => {
+    const { deps, state } = makeFakeDeps()
+    const launcher = new Launcher(deps)
+    launcher.launch(makeNativeGame({ sessionData: { env: 'TESTGAME_DATA_DIR' } }))
+    await Promise.resolve()
+    launcher.quit()
+    expect(state.killCount).toBe(1)
+    state.simulateExit(null)
+    expect(state.sessionsDisposed).toBe(1)
+    expect(state).toMatchObject({ shown: false, returned: false, errors: [] })
+  })
+
+  it('does nothing on the grid or during a web game', () => {
+    const { deps, state } = makeFakeDeps()
+    const launcher = new Launcher(deps)
+    launcher.quit()
+    launcher.launch(makeWebGame())
+    launcher.quit()
+    expect(state).toMatchObject({ killCount: 0, webClosed: false, shown: false, returned: false })
+  })
+})
 
 describe('Launcher - native crash cooldown', () => {
   it('a fast abnormal exit is reported as a crash, not a normal return', async () => {

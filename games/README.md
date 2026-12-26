@@ -32,6 +32,7 @@ Important fields include:
 | `gameId` | Leaderboard key (kind-30762 `game` tag value) |
 | `exec`, `url` | Native launch plus optional playable web fallback |
 | `sessionDataEnv` | Native games only: the variable the game reads its data folder from, such as `MYGAME_DATA_DIR`. See [player data on a shared cabinet](../SETUP.md#player-data-on-a-shared-cabinet) |
+| `publicRooms` | Native games only: where hosts list public rooms, and the launch arguments that open the join page. See [public rooms](../SETUP.md#public-rooms) |
 | `inputModes`, `controller`, `controlHints`, `players`, `sessionMinutes` | Pre-launch play instructions and controller delivery path |
 | `network` | `required`, `optional`, or `offline` readiness status |
 | `conferenceFallback` | Explicit local, physically outage-tested conference fallback nomination |
