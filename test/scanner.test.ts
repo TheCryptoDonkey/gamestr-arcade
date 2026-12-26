@@ -93,6 +93,39 @@ describe('scanGames', () => {
     expect(g!.exec).toBe('/some/absolute/path/Game.AppImage')
   })
 
+  it('reads the session data setting for native games and refuses unsafe names', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'gamestr-scanner-'))
+    try {
+      const tile = async (id: string, manifest: object) => {
+        await mkdir(join(root, id))
+        await writeFile(join(root, id, 'game'), '')
+        await writeFile(join(root, id, 'game.json'), JSON.stringify(manifest))
+      }
+      await tile('plain', { exec: 'game', sessionDataEnv: 'TESTGAME_DATA_DIR' })
+      await tile('seeded', { exec: 'game', sessionDataEnv: 'TESTGAME_DATA_DIR' })
+      await mkdir(join(root, 'seeded', 'session-data'))
+      await tile('none', { exec: 'game' })
+      await tile('web', { url: 'https://example.test', sessionDataEnv: 'TESTGAME_DATA_DIR' })
+      const unsafe = ['PATH', 'HOME', 'LD_PRELOAD', 'XDG_DATA_HOME', 'testgame_DATA_DIR', 'A=B_DATA_DIR', 'X_DATA_DIR\n', '', 7, null]
+      for (const [index, name] of unsafe.entries()) await tile(`unsafe-${index}`, { exec: 'game', sessionDataEnv: name })
+
+      const games = await scanGames(root)
+      const find = (id: string) => games.find(game => game.id === id)!
+      expect(find('plain')).toMatchObject({ available: true, sessionData: { env: 'TESTGAME_DATA_DIR' } })
+      expect(find('plain').sessionData!.seed).toBeUndefined()
+      expect(find('seeded').sessionData!.seed).toBe(join(root, 'seeded', 'session-data'))
+      expect(find('none')).toMatchObject({ available: true, sessionData: undefined })
+      expect(find('web')).toMatchObject({ available: true, sessionData: undefined })
+      for (const index of unsafe.keys()) {
+        expect(find(`unsafe-${index}`)).toMatchObject({
+          available: false, availabilityReason: 'Session data setting is invalid.', sessionData: undefined,
+        })
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('sorts by order then name', async () => {
     const games = await scanGames(DIR)
     expect(games.map(g => g.order)).toEqual([...games.map(g => g.order)].sort((a, b) => a - b))

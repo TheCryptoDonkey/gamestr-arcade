@@ -74,6 +74,14 @@ export interface GameRewardRules {
   label?: string
 }
 
+/** A native game's request for a new data folder in every session. */
+export interface GameSessionData {
+  /** Environment variable the game reads its data folder from. */
+  env: string
+  /** Absolute path of the operator's starting files, when the tile has any. */
+  seed?: string
+}
+
 export interface Game {
   id: string            // stable slug (folder or filename)
   name: string
@@ -83,6 +91,8 @@ export interface Game {
   args?: string[]       // extra CLI args for the native exec (game.json `args`, e.g. ['--no-sandbox'])
   /** Extra environment for the native exec, set by the cabinet (never read from a manifest). */
   launchEnv?: Record<string, string>
+  /** Set when the game must not keep a player's data after they leave. */
+  sessionData?: GameSessionData
   url?: string          // web url (kind === 'web')
   localSite?: boolean   // true when url points to the local mirror server
   localRoot?: string    // absolute path to the game's site/ dir (set when localSite is true)

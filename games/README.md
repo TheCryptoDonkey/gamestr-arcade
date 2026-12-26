@@ -31,6 +31,7 @@ Important fields include:
 | `name`, `tagline`, `description`, `developer`, `genres` | Player-facing metadata |
 | `gameId` | Leaderboard key (kind-30762 `game` tag value) |
 | `exec`, `url` | Native launch plus optional playable web fallback |
+| `sessionDataEnv` | Native games only: the variable the game reads its data folder from, such as `MYGAME_DATA_DIR`. See [player data on a shared cabinet](../SETUP.md#player-data-on-a-shared-cabinet) |
 | `inputModes`, `controller`, `controlHints`, `players`, `sessionMinutes` | Pre-launch play instructions and controller delivery path |
 | `network` | `required`, `optional`, or `offline` readiness status |
 | `conferenceFallback` | Explicit local, physically outage-tested conference fallback nomination |
