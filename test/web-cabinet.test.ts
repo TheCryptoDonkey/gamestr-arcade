@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -72,4 +73,22 @@ it('publishes no payment settings', async () => {
   expect(config).not.toHaveProperty('donation')
   expect(config).not.toHaveProperty('webln')
   expect(config.leaderboard.provider).toBe('gamestr')
+})
+
+it.each([
+  ['gamestr', ['build:web', 'build:web:cabinet', 'validate:web']],
+  ['600', ['build:web', 'validate:web']],
+])('publishing the %s site builds the right pages', async (edition, scripts) => {
+  const root = await mkdtemp(join(tmpdir(), 'web-deploy-'))
+  try {
+    const log = join(root, 'npm.log')
+    // Pretend commands, so nothing is built or uploaded.
+    for (const [name, body] of [['npm', `echo "$2" >> '${log}'`], ['git', '[ "$1" = status ] || echo abc123'], ['ssh', ':'], ['rsync', ':']]) {
+      await writeFile(join(root, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+    }
+    execFileSync('bash', [resolve('scripts/deploy-web.sh')], {
+      env: { PATH: `${root}:${process.env.PATH}`, GAMESTR_WEB_EDITION: edition, GAMESTR_WEB_OUT_DIR: root },
+    })
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual(scripts)
+  } finally { await rm(root, { recursive: true, force: true }) }
 })
