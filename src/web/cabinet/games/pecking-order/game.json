@@ -2,6 +2,7 @@
   "manifestVersion": 2,
   "name": "Pecking Order",
   "tagline": "Bird-riding arena shooter, up to four on one screen",
+  "accent": "#ff9147",
   "gameId": "pecking-order",
   "genres": [
     "arcade",

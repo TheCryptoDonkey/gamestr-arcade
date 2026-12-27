@@ -1,3 +1,4 @@
+import { stillImage } from '../../renderer/src/ui/art'
 import { DPAD, stickDirectionsFor } from '../../shared/gamepad'
 import { gamePhoneSpec } from '../../shared/phone-specs'
 import type { PhoneSnapshot } from '../../shared/phone-input'
@@ -55,6 +56,10 @@ export function createTestGame(game: Game, join: boolean): {
 } {
   const element = el('div', 'wc-test')
   const field = el('div', 'wc-field')
+  const hero = stillImage(game.hero)
+  const picture = hero || game.logo
+  if (picture) field.style.setProperty('--picture', `url(${JSON.stringify(picture)})`)
+  field.classList.toggle('is-logo', !hero && !!picture)
   const marker = el('i', 'wc-marker')
   field.append(marker, el('p', '', 'Move the marker with a phone, a controller or the arrow keys.'))
 

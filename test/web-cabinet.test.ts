@@ -62,6 +62,14 @@ describe('tiles on the web cabinet', () => {
     expect(FRAY_GAMES.every(game => game.kind === 'appimage' && game.available)).toBe(true)
   })
 
+  it.each(['pecking-order', 'stampede', 'cluster-flock'])('gives %s its own picture and colour', id => {
+    const game = FRAY_GAMES.find(each => each.id === id)
+    // A small picture is built into the page instead of being a file.
+    expect(game?.logo).toMatch(/\/logo\.|^data:image\/svg/)
+    expect(FRAY_GAMES.filter(each => each.logo === game?.logo)).toHaveLength(1)
+    expect(game?.accent).toMatch(/^#[0-9a-f]{6}$/)
+  })
+
   it.each(['pecking-order', 'stampede', 'cluster-flock'])('gives %s its phone layout', id => {
     const game = FRAY_GAMES.find(each => each.id === id)
     expect(game?.controller).toMatchObject({ phoneProtocol: 'joystick-pipe-v1', profile: { name: game?.name } })

@@ -2,6 +2,7 @@
   "manifestVersion": 2,
   "name": "Cluster Flock",
   "tagline": "Last bird standing on a three-lane farm run",
+  "accent": "#ffd34d",
   "gameId": "cluster-flock",
   "genres": [
     "arcade",

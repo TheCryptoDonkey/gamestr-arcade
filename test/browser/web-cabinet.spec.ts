@@ -201,3 +201,22 @@ test('only the Fray games are on the cabinet', async ({ page }) => {
   }
   expect([...seen].sort()).toEqual(['Cluster Flock', 'Pecking Order', 'Stampede'])
 })
+
+test('every game opens a controls test with its own picture', async ({ page }) => {
+  await open(page)
+  const pictures = new Set<string>()
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('button', { name: /start game/i })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.wc-note')).toContainText('runs on an arcade cabinet')
+    pictures.add(await page.locator('.wc-field').evaluate(field => /url\(.*\)/.exec(getComputedStyle(field).backgroundImage)?.[0] ?? 'none'))
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.wc-field')).toBeHidden()
+    const before = await position(page)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => position(page)).not.toBe(before)
+  }
+  expect(pictures.size).toBe(3)
+  expect(pictures).not.toContain('none')
+})
