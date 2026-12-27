@@ -4,6 +4,10 @@ import clusterFlock from './games/cluster-flock/game.json'
 import peckingOrder from './games/pecking-order/game.json'
 import stampede from './games/stampede/game.json'
 
+/** Pictures beside each game's tile: `logo` for the game, `hero` for a full-screen picture. */
+const ART = import.meta.glob<string>('./games/*/{logo,hero}.*', { eager: true, query: '?url', import: 'default' })
+const art = (folder: string, name: string) => Object.entries(ART).find(([path]) => path.startsWith(`./games/${folder}/${name}.`))?.[1]
+
 /** Tiles a tester has added. They stay in this browser and are never sent anywhere. */
 const STORE = 'gamestr-cabinet-tiles'
 export const MAX_TILE_BYTES = 64 * 1024
@@ -43,7 +47,9 @@ export function tileFromManifest(text: string): Game {
 }
 
 /** The games the web cabinet shows: the ones built on Fray, for multiplayer without a game server. */
-export const FRAY_GAMES = [peckingOrder, stampede, clusterFlock].map(manifest => tileFromManifest(JSON.stringify(manifest)))
+export const FRAY_GAMES = Object.entries({ 'pecking-order': peckingOrder, stampede, 'cluster-flock': clusterFlock }).map(([folder, manifest]) => ({
+  ...tileFromManifest(JSON.stringify(manifest)), logo: art(folder, 'logo') ?? '', hero: art(folder, 'hero'),
+}))
 
 function stored(): string[] {
   try {

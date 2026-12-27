@@ -2,6 +2,7 @@
   "manifestVersion": 2,
   "name": "Stampede",
   "tagline": "Laser-eyed ostrich racing",
+  "accent": "#b57bff",
   "gameId": "stampede",
   "genres": [
     "arcade",

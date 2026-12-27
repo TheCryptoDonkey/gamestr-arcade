@@ -28,7 +28,7 @@ export function openGame(game: Game, join: boolean, hooks: GameScreenHooks): Gam
   const back = el('button', 'wc-button', 'Back to the arcade')
   back.type = 'button'
   back.onclick = () => dialog.close()
-  bar.append(el('strong', 'wc-name', game.name), el('p', 'wc-note', 'Test screen in place of the real game'), back)
+  bar.append(el('strong', 'wc-name', game.name), el('p', 'wc-note', 'Controls test. The real game runs on an arcade cabinet, not in this page.'), back)
   const test = createTestGame(game, join)
   dialog.append(bar, test.element)
   dialog.addEventListener('keydown', test.onKey)
