@@ -22,10 +22,10 @@ The installer is written to `release/`.
 ### Ubuntu and Debian installer
 
 Install `gamestr-arcade_<version>_amd64.deb` from the directory containing the
-download. For example, for version 0.2.18:
+download. For example, for version 0.2.19:
 
 ```bash
-sudo apt install ./gamestr-arcade_0.2.18_amd64.deb
+sudo apt install ./gamestr-arcade_0.2.19_amd64.deb
 ```
 
 Open **Gamestr Arcade** from the applications menu. For a windowed session, run
