@@ -67,6 +67,8 @@ describe('tiles on the web cabinet', () => {
     // A small picture is built into the page instead of being a file.
     expect(game?.logo).toMatch(/\/logo\.|^data:image\/svg/)
     expect(FRAY_GAMES.filter(each => each.logo === game?.logo)).toHaveLength(1)
+    expect(game?.hero).toMatch(/\/hero\./)
+    expect(FRAY_GAMES.filter(each => each.hero === game?.hero)).toHaveLength(1)
     expect(game?.accent).toMatch(/^#[0-9a-f]{6}$/)
   })
 
