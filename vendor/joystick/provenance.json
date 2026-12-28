@@ -1,16 +1,17 @@
 {
   "sourceRepository": "forgesworn/joystick",
-  "sourceCommit": "caa12b5ccef360e8a053cf3e864e323a2a107458",
+  "sourceCommit": "bb239b09e7bf08764811304668485bdd7600d3a0",
   "version": "0.4.3",
   "license": "MIT",
+  "build": "pnpm build and pnpm pack from a clean export, with sourcemap: false in tsup.config.ts",
   "artifacts": [
     {
-      "file": "joystick-protocol-0.4.3-c705883c020a.tgz",
-      "sha256": "c705883c020a1ac9c261987d6cb14d4912af75ac4de0c323e8844c6a13d939c6"
+      "file": "joystick-protocol-0.4.3-30a5ace3b91d.tgz",
+      "sha256": "30a5ace3b91de3b4c864d087d8f3c6f6e9a2b713d61c909c0a2854dbed117aa3"
     },
     {
-      "file": "joystick-host-0.4.3-cd486d9a0ffa.tgz",
-      "sha256": "cd486d9a0ffa9fc09579456d23b6a3cdc15c26288fa5735b55f7b0bc6938f92c"
+      "file": "joystick-host-0.4.3-66286002986c.tgz",
+      "sha256": "66286002986c2a3d9ccef6b3ccfa0197f5bb265edbbc708840a1ac33c0102e57"
     }
   ]
 }
