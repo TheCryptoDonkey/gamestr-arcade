@@ -1,4 +1,4 @@
-The pictures in games/ come from the public repositories of Pecking Order, Stampede and Cluster Flock (https://github.com/decented). Some were resized. Their licence:
+The pictures in games/ come from the public repositories of Pecking Order, Stampede and Cluster Flock (https://github.com/decented). Some were resized. The full-screen pictures of Stampede and Cluster Flock are screenshots of those games, made from their public source code. The Cluster Flock one is cropped. The licence of all three games:
 
 MIT License
 
