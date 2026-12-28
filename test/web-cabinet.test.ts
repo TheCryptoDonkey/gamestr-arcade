@@ -76,6 +76,11 @@ describe('tiles on the web cabinet', () => {
     const game = FRAY_GAMES.find(each => each.id === id)
     expect(game?.controller).toMatchObject({ phoneProtocol: 'joystick-pipe-v1', profile: { name: game?.name } })
   })
+
+  // --ride first asks about training, in a menu the game never sends to the phone.
+  it('starts Pecking Order straight into a match, so a phone alone can play', () => {
+    expect(FRAY_GAMES.find(each => each.id === 'pecking-order')?.args).toEqual(['--skirmish'])
+  })
 })
 
 it('publishes no payment settings', async () => {

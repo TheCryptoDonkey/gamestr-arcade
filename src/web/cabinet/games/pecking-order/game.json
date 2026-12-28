@@ -10,7 +10,7 @@
   ],
   "exec": "/usr/games/pecking-order",
   "args": [
-    "--ride"
+    "--skirmish"
   ],
   "sessionDataEnv": "PECK_DATA_DIR",
   "inputModes": [
