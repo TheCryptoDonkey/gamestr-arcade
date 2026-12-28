@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright'
 import { playHangOnFren } from './play-hang-on-fren.mjs'
 import { playPallasiteBooth } from './play-pallasite-booth.mjs'
+import { NO_DEMO_MS, settingsWithoutDemo } from './settings-without-demo.mjs'
 
 assert.equal(process.platform, 'win32')
 const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -175,9 +176,8 @@ async function waitVisible(locator, timeout) {
 
 async function openArcade(name) {
   const profile = join(root, `pallasite ${name} profile`)
-  const env = { ...process.env, ARCADE_KIOSK: '0' }
+  const env = { ...process.env, ARCADE_KIOSK: '0', ARCADE_CONFIG: await settingsWithoutDemo(executable, profile) }
   delete env.ELECTRON_RUN_AS_NODE
-  delete env.ARCADE_CONFIG
   delete env.ARCADE_GAMES_DIR
   const app = await electron.launch({
     executablePath: executable,
@@ -207,6 +207,7 @@ async function openArcade(name) {
     assert.equal(details.profile, profile)
     assert.equal(details.version, version)
     assert.equal(details.executable.toLowerCase(), executable.toLowerCase())
+    assert.equal(await page.evaluate(async () => (await window.arcade.getConfig()).attractTimeoutMs), NO_DEMO_MS)
     return { app, page, profile }
   } catch (error) {
     active.app = null
@@ -254,9 +255,16 @@ async function selectGame(page, name) {
 async function openOfflineGame(app, page, name, site) {
   await selectGame(page, name)
   await click(page.getByRole('button', { name: 'Play ' + name, exact: true }))
+  await waitVisible(page.locator('.ready-overlay.is-open'))
+  assert.equal(await page.locator('.ready-name').textContent(), name, 'The menu opened a different game')
+  const start = page.getByRole('button', { name: /start game/i })
+  await waitVisible(start)
   const [game] = await Promise.all([
-    app.waitForEvent('window', { predicate: view => view !== page, timeout: 45_000 }),
-    click(page.getByRole('button', { name: /start game/i })),
+    app.waitForEvent('window', { predicate: view => view !== page, timeout: SLOW_RENDER_TIMEOUT }).catch(async error => {
+      await diagnose(app, start).catch(failure => console.error('Diagnosis failed', failure))
+      throw error
+    }),
+    click(start),
   ])
   game.on('pageerror', error => console.error(name + ' renderer:', error.message))
   const launchUrl = name === 'Pallasite' ? /^http:\/\/127\.0\.0\.1:\d+\/\?p1&fullfx=1$/ : /^http:\/\/127\.0\.0\.1:\d+\/$/
@@ -363,7 +371,8 @@ async function checkDesktop() {
     assert.equal(playerWindow(), undefined, 'Pallasite should launch separately after setup.')
     await selectGame(page, 'Pallasite')
     await click(page.locator('.cta[aria-label="Play now Pallasite"]'))
-    assert.equal(await page.locator('.ready-overlay.is-open').count(), 0)
+    assert.deepEqual(await page.locator('.ready-overlay.is-open .ready-name').allTextContents(), [],
+      'Pallasite Desktop should start without a ready screen')
     const window = await until(playerWindow, 'Gamestr did not open the Pallasite Desktop window')
     assert.match(window.title, /Pallasite/i)
     const response = await fetch('http://127.0.0.1:8123/')

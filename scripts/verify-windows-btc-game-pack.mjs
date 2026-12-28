@@ -4,6 +4,7 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron as electron } from 'playwright'
+import { settingsWithoutDemo } from './settings-without-demo.mjs'
 
 if (process.platform !== 'win32') throw new Error('This installer check requires Windows')
 
@@ -56,7 +57,10 @@ if ($p.Path -eq $env:GAMESTR_TEST_PLAYER) { $p.CloseMainWindow() }`
 }
 
 async function open(executable) {
-  const env = { ...process.env, ARCADE_KIOSK: '0', ARCADE_GAMES_DIR: games, BTC_PLAY_TEST_MARKER: marker }
+  const env = {
+    ...process.env, ARCADE_KIOSK: '0', ARCADE_GAMES_DIR: games, BTC_PLAY_TEST_MARKER: marker,
+    ARCADE_CONFIG: await settingsWithoutDemo(executable, profile),
+  }
   delete env.ELECTRON_RUN_AS_NODE
   const app = await electron.launch({
     executablePath: executable, args: ['--disable-gpu', '--user-data-dir=' + profile], env, timeout: 60_000,
