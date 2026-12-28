@@ -18,6 +18,7 @@
  * force-back remains the backstop, and on macOS dev it simply watches nothing.
  */
 
+import { constants } from 'node:fs'
 import { readFile, open as fsOpen } from 'node:fs/promises'
 
 // ── evdev constants ───────────────────────────────────────────────────────────
@@ -243,19 +244,25 @@ export function realExitWatcherDeps(onMenuPress: () => void, log: (msg: string) 
   }
 }
 
+/** How often to look for new button presses while a native game runs. */
+const READ_INTERVAL_MS = 25
+
 /**
  * Open an evdev character device and stream its input_event records via a manual
  * read loop. Preferred over `fs.createReadStream` for `/dev/input/event*`, which
  * are blocking char devices that ReadStream can mishandle (early EOF / no data).
- * Each blocking `read()` returns as soon as the kernel has events; we copy the
- * bytes out and loop. `destroy()` stops the loop and closes the fd.
+ * Reads never wait for a button press. A waiting read holds a worker thread, so
+ * the arcade could not quit until someone touched the controller, and four quiet
+ * controllers would stop all other file access. `destroy()` stops the loop and
+ * closes the fd.
  */
-function openEvdevStream(path: string): ReadableLike {
+export function openEvdevStream(path: string): ReadableLike {
   const handlers: { data?: (chunk: Buffer) => void; error?: (err: Error) => void } = {}
   let closed = false
   let handle: Awaited<ReturnType<typeof fsOpen>> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
 
-  fsOpen(path, 'r')
+  fsOpen(path, constants.O_RDONLY | constants.O_NONBLOCK)
     .then(h => {
       if (closed) { void h.close().catch(() => {}); return }
       handle = h
@@ -266,10 +273,15 @@ function openEvdevStream(path: string): ReadableLike {
           .read(buf, 0, buf.length, null)
           .then(({ bytesRead }) => {
             if (closed) return
-            if (bytesRead > 0) handlers.data?.(Buffer.from(buf.subarray(0, bytesRead)))
-            loop()
+            if (bytesRead === 0) { timer = setTimeout(loop, READ_INTERVAL_MS); return }
+            handlers.data?.(Buffer.from(buf.subarray(0, bytesRead)))
+            loop() // Keep up with a fast controller: pause only once it has nothing more.
           })
-          .catch(err => { if (!closed) handlers.error?.(err as Error) })
+          .catch((err: NodeJS.ErrnoException) => {
+            if (closed) return
+            if (err.code === 'EAGAIN') timer = setTimeout(loop, READ_INTERVAL_MS)
+            else handlers.error?.(err)
+          })
       }
       loop()
     })
@@ -279,6 +291,7 @@ function openEvdevStream(path: string): ReadableLike {
     on(event, cb) { handlers[event] = cb as never },
     destroy() {
       closed = true
+      clearTimeout(timer)
       void handle?.close().catch(() => {})
       handle = null
     },

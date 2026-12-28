@@ -113,6 +113,11 @@ describe('booth deploy contract', () => {
     expect(deploy).toContain('/run/user/$(id -u)/gamestr-arcade.ready')
   })
 
+  it('stops the arcade in a way that lets it close the game and clear the session', () => {
+    // Measured with a mounted AppImage and a game open: the default stop left both behind every time.
+    expect(service.split('\n')).toContain('KillMode=mixed')
+  })
+
   it.each([
     { args: [], name: 'the default arguments' },
     { args: ['--no-games'], name: 'legacy --no-games' },

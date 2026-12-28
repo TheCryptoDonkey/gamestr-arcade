@@ -73,6 +73,10 @@ RestartSec=2
 
 # Give the app 10 s to shut down cleanly before SIGKILL.
 TimeoutStopSec=10
+# Ask only the main process to close. Signalling every process at once also ends
+# the AppImage's own mount, so the arcade crashes before it can close the game
+# and delete the player's session. Any process left behind is then killed.
+KillMode=mixed
 
 # Booth display: the kiosk must target the booth's X session. Started from the
 # booth's own graphical login DISPLAY is inherited; (re)started over SSH it is

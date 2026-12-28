@@ -10,12 +10,17 @@
  *   - createReadStream on a char device delivering input_event records as they arrive.
  */
 
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, open, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
   parseInputEvents,
   isCabinetExitPress,
   parseGamepadEventDevices,
   GamepadExitWatcher,
+  openEvdevStream,
   EV_KEY,
   BTN_SELECT,
   BTN_START,
@@ -268,5 +273,44 @@ describe('GamepadExitWatcher', () => {
     })
     await expect(w.start()).resolves.toBeUndefined()
     expect(fired).toBe(0)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('reading a controller', () => {
+  // A waiting read once held a worker thread until the next button press. That stopped
+  // the arcade quitting, and four quiet controllers stopped all its file access.
+  it('leaves file access free while controllers are quiet, and still sees presses', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pads-'))
+    const paths = ['a', 'b', 'c', 'd', 'e'].map(name => join(dir, name))
+    execFileSync('mkfifo', paths)
+    const pads = await Promise.all(paths.map(path => open(path, 'r+')))
+    const seen: Buffer[] = []
+    const streams = paths.map(path => openEvdevStream(path))
+    try {
+      streams[4].on('data', chunk => seen.push(chunk))
+      await new Promise(resolve => setTimeout(resolve, 100))
+      const file = await Promise.race([
+        readFile('package.json', 'utf8'),
+        new Promise<string>(resolve => setTimeout(() => resolve('blocked'), 1000)),
+      ])
+      expect(file).toContain('gamestr-arcade')
+      await pads[4].write(ev(EV_KEY, BTN_MODE, 1))
+      await expect.poll(() => seen.length).toBe(1)
+      expect(parseInputEvents(seen[0])).toEqual([{ type: EV_KEY, code: BTN_MODE, value: 1 }])
+      // A fast controller sends more than one read holds. All of it arrives without a pause between reads.
+      seen.length = 0
+      const burst = 64 * 20
+      const started = performance.now()
+      await pads[4].write(Buffer.concat(Array.from({ length: burst }, () => ev(EV_KEY, BTN_START, 1))))
+      await expect.poll(() => Buffer.concat(seen).length, { interval: 5 }).toBe(burst * INPUT_EVENT_SIZE)
+      expect(performance.now() - started).toBeLessThan(300)
+    } finally {
+      streams.forEach(stream => stream.destroy())
+      // Free any read still waiting, so a failure ends instead of hanging the test run.
+      for (const pad of pads) { pad.write(Buffer.alloc(INPUT_EVENT_SIZE)).catch(() => {}) }
+      await new Promise(resolve => setTimeout(resolve, 100))
+      await Promise.all(pads.map(pad => pad.close()))
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
