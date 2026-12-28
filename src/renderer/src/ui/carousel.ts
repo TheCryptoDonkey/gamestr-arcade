@@ -479,8 +479,9 @@ export class Carousel {
 
     gsap.killTweensOf([incoming, outgoing, this.metaEl, this.logoEl])
     gsap.set(incoming, { opacity: 0, xPercent: 0, scale: 1.08, x: slide })
-    gsap.set(outgoing, { zIndex: 1 })
-    gsap.set(incoming, { zIndex: 2 })
+    // Both stay under .stage-vignette (1), which keeps the text over a bright picture readable.
+    gsap.set(outgoing, { zIndex: 0 })
+    gsap.set(incoming, { zIndex: 1 })
 
     const tl = gsap.timeline({
       defaults: { ease: 'power3.out' },

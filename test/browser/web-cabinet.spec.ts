@@ -220,3 +220,20 @@ test('every game opens a controls test with its own picture', async ({ page }) =
   expect(pictures.size).toBe(3)
   expect(pictures).not.toContain('none')
 })
+
+test('the shade behind the text stays above the picture after moving to another game', async ({ page }) => {
+  await open(page)
+  const layers = () => page.evaluate(() => {
+    const stage = [...document.querySelectorAll<HTMLElement>('.stage > *')]
+    stage.forEach(layer => { layer.style.pointerEvents = 'auto' })
+    return document.elementsFromPoint(200, 300).filter(layer => stage.includes(layer as HTMLElement)).map(layer => layer.classList[0])
+  })
+  const order = ['stage-grain', 'stage-vignette', 'hero-layer', 'hero-layer']
+  expect(await layers()).toEqual(order)
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft']) {
+    const before = await position(page)
+    await page.keyboard.press(key)
+    await expect.poll(() => position(page)).not.toBe(before)
+    expect(await layers()).toEqual(order)
+  }
+})
