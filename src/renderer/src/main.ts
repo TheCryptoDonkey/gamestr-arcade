@@ -1,4 +1,4 @@
-import {mountPhoneController,menuPhoneSpec,gamePhoneSpec} from '../../shared/ui/phone-controller'
+import {mountPhoneController,menuPhoneSpec,cabinetPhoneSpec,gamePhoneSpec} from '../../shared/ui/phone-controller'
 import {DEFAULT_CONTROLLER_RELAY} from '../../shared/controller-relay'
 import {applyPhoneGamepad} from '../../shared/phone-input'
 import {isControllerSpec} from '@forgesworn/joystick-protocol'
@@ -46,9 +46,7 @@ import { CrtOverlay } from './ui/crt'
 import { takesPhonePipe, type ArcadeConfig, type Game } from '../../shared/types'
 
 const inElectron = typeof window.arcade !== 'undefined'
-const launcherPhoneSpec = inElectron
-  ? { ...menuPhoneSpec, slots: { ...menuPhoneSpec.slots, X: { label: 'Install games' } } }
-  : menuPhoneSpec
+const launcherPhoneSpec = inElectron ? cabinetPhoneSpec : menuPhoneSpec
 let controllerRelay = DEFAULT_CONTROLLER_RELAY
 const phone = mountPhoneController(snapshot=> {applyPhoneGamepad(snapshot);if(typeof window.arcade !== 'undefined')window.arcade.phoneInput(snapshot)},()=>controllerRelay,
   // Left on the pairing button, focus would make Enter press that button instead of choosing a game.

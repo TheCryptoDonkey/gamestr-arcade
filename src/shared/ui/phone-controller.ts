@@ -4,7 +4,7 @@ import {PhoneInputState,neutralPhone,type PhoneSnapshot} from '../phone-input'
 import './phone-controller.css'
 import {menuPhoneSpec} from '../phone-specs'
 import {DEFAULT_CONTROLLER_RELAY} from '../controller-relay'
-export {menuPhoneSpec,gamePhoneSpec} from '../phone-specs'
+export {menuPhoneSpec,cabinetPhoneSpec,gamePhoneSpec} from '../phone-specs'
 export interface ArcadePhoneController {
   readonly paired: boolean
   readonly snapshot: PhoneSnapshot
@@ -48,10 +48,7 @@ export function mountPhoneController(onInput: (snapshot:PhoneSnapshot)=>void,rel
       host.setSpec(spec)
       input.setSpec(spec)
       code.textContent=formatPairingCode(host.sessionId)
-      // Vendored SDK 0.4.3 omits its default relay from pairing links. The
-      // current pad requires w= even for that relay, so name it on every link.
-      const pairing=new URL(host.pairingUrl);pairing.searchParams.set('w',host.ws)
-      const pairingUrl=pairing.href
+      const pairingUrl=host.pairingUrl
       const url=new URL(pairingUrl);url.pathname='/get.html';apps.href=url.href
       status.textContent='Connecting to controller service…'
       host.onInput(frame=> {input.input(frame.k,frame.v,performance.now());emit(true)})
