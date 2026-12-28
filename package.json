@@ -57,7 +57,7 @@
     "@scure/base": "^2.5.1",
     "gsap": "^3.15.1",
     "light-bolt11-decoder": "^3.2.0",
-    "nostr-tools": "^2.26.1",
+    "nostr-tools": "^2.27.0",
     "signet-login": "0.25.1"
   },
   "devDependencies": {
